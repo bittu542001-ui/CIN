@@ -29,6 +29,9 @@ export default function Home() {
             <Link href="/history/new">🧾 Add History & Risk</Link>
             <Link href="/procedures/new">🛠️ Add Procedure</Link>
             <Link href="/labs/new">🧪 Add Labs</Link>
+            <Link href="/outcomes/new">✅ Add Outcomes</Link>
+            <Link href="/prevention/new">🛡️ Add Prevention</Link>
+
 
             <a href="#" onClick={async (e)=>{e.preventDefault(); await supabase.auth.signOut(); location.reload();}}>Sign out</a>
           </div>
