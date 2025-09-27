@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 
 export default function NewPatient() {
   const [initials, setInitials] = useState('');
-  const [sex, setSex] = useState<'M' | 'F' | 'Other' | ''>('M'); // ✅ fixed
+  const [sex, setSex] = useState<string>('M'); // simple & safe
   const [dob, setDob] = useState('');
   const [height, setHeight] = useState('');
   const [weight, setWeight] = useState('');
@@ -31,7 +31,7 @@ export default function NewPatient() {
       <h1>Add Patient</h1>
       <div style={{ display: 'grid', gap: 8, maxWidth: 360 }}>
         <input placeholder="Initials" value={initials} onChange={e => setInitials(e.target.value)} />
-        <select value={sex} onChange={e => setSex(e.target.value as any)}>
+        <select value={sex} onChange={e => setSex(e.target.value)}>
           <option value="M">Male</option>
           <option value="F">Female</option>
           <option value="Other">Other</option>
