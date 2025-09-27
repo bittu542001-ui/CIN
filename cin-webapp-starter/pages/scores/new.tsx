@@ -9,29 +9,29 @@ export default function ScoresNew() {
   const router = useRouter();
 
   // pick encounter
-  const [encounters, setEncounters] = useState<any[]>([]);
+  const [encounters, setEncounters] = useState&lt;any[]&gt;([]);
   const [encounterId, setEncounterId] = useState('');
 
   // ---------------- Mehran 2004 (inputs) ----------------
   const [mHypo, setMHypo] = useState('No');        // Hypotension
   const [mIabp, setMIabp] = useState('No');        // IABP
   const [mChf, setMChf] = useState('No');          // CHF
-  const [mAge75, setMAge75] = useState('No');      // Age >75
+  const [mAge75, setMAge75] = useState('No');      // Age &gt;75
   const [mAnemia, setMAnemia] = useState('No');    // Anemia
   const [mDm, setMDm] = useState('No');            // Diabetes
   const [mContrast, setMContrast] = useState('');  // Contrast (mL)
-  const [mScrCat, setMScrCat] = useState('');      // baseline SCr 1.5–2 / 2–3 / >3 mg/dL
+  const [mScrCat, setMScrCat] = useState('');      // baseline SCr 1.5–2 / 2–3 / &gt;3 mg/dL
 
   // ---------------- Mehran-2 (inputs; simplified CRF categories) ----------------
   const [m2Presentation, setM2Presentation] = useState(''); // Stable / ACS / Shock
-  const [m2Egfr, setM2Egfr] = useState('');                 // >=60 / <60 / <30
-  const [m2Lvef, setM2Lvef] = useState('No');               // LVEF <40%
+  const [m2Egfr, setM2Egfr] = useState('');                 // &gt;=60 / &lt;60 / &lt;30
+  const [m2Lvef, setM2Lvef] = useState('No');               // LVEF &lt;40%
   const [m2Diabetes, setM2Diabetes] = useState('');         // No / Oral / Insulin
-  const [m2HbLt11, setM2HbLt11] = useState('No');           // Hb <11
+  const [m2HbLt11, setM2HbLt11] = useState('No');           // Hb &lt;11
   const [m2Glucose, setM2Glucose] = useState('No');         // basal glucose ≥150
   const [m2Chf, setM2Chf] = useState('No');                 // CHF on presentation
-  const [m2Age75, setM2Age75] = useState('No');             // Age >75
-  const [m2ContrastCat, setM2ContrastCat] = useState('');   // <100 / 100–200 / >200
+  const [m2Age75, setM2Age75] = useState('No');             // Age &gt;75
+  const [m2ContrastCat, setM2ContrastCat] = useState('');   // &lt;100 / 100–200 / &gt;200
   const [m2Bleed, setM2Bleed] = useState('No');             // procedural bleed
   const [m2SlowNoFlow, setM2SlowNoFlow] = useState('No');   // slow/no flow
   const [m2Complex, setM2Complex] = useState('No');         // complex anatomy
@@ -46,25 +46,25 @@ export default function ScoresNew() {
   const [m2Total, setM2Total] = useState(0);
   const [acefScore, setAcefScore] = useState(0);
 
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState&lt;string | null&gt;(null);
 
   // load encounters for select
-  useEffect(() => {
+  useEffect(() =&gt; {
     supabase
       .from('encounters')
       .select('id, admission_date, patients(initials)')
       .order('admission_date', { ascending: false })
-      .then(({ data, error }) => {
+      .then(({ data, error }) =&gt; {
         if (error) setMsg(error.message);
         else setEncounters(data || []);
       });
   }, []);
 
   // --------- AUTO CALC LOGIC (simple, adjustable) ----------
-  useEffect(() => {
+  useEffect(() =&gt; {
     // --- Mehran 2004 (approximate points; easy to tweak later) ---
-    // Hypotension 5, IABP 5, CHF 5, Age >75 4, Anemia 3, DM 3,
-    // Contrast ~ 1 point per 20 mL (cap 15), SCr category: 1.5–2 => 2, 2–3 => 4, >3 => 6
+    // Hypotension 5, IABP 5, CHF 5, Age &gt;75 4, Anemia 3, DM 3,
+    // Contrast ~ 1 point per 20 mL (cap 15), SCr category: 1.5–2 =&gt; 2, 2–3 =&gt; 4, &gt;3 =&gt; 6
     let m = 0;
     if (mHypo === 'Yes') m += 5;
     if (mIabp === 'Yes') m += 5;
@@ -73,10 +73,10 @@ export default function ScoresNew() {
     if (mAnemia === 'Yes') m += 3;
     if (mDm === 'Yes') m += 3;
     const c = Number(mContrast);
-    if (!isNaN(c) && c > 0) m += Math.min(15, Math.round(c / 20));
+    if (!isNaN(c) && c &gt; 0) m += Math.min(15, Math.round(c / 20));
     if (mScrCat === '1.5-2') m += 2;
     else if (mScrCat === '2-3') m += 4;
-    else if (mScrCat === '>3') m += 6;
+    else if (mScrCat === '&gt;3') m += 6;
     setMehranTotal(m);
 
     // --- Mehran-2 (very simplified point map; tune as needed to your CRF) ---
@@ -84,8 +84,8 @@ export default function ScoresNew() {
     if (m2Presentation.toLowerCase().includes('shock')) m2 += 4;
     else if (m2Presentation.toLowerCase().includes('acs')) m2 += 2;
 
-    if (m2Egfr.includes('<30')) m2 += 4;
-    else if (m2Egfr.includes('<60')) m2 += 2;
+    if (m2Egfr.includes('&lt;30')) m2 += 4;
+    else if (m2Egfr.includes('&lt;60')) m2 += 2;
 
     if (m2Lvef === 'Yes') m2 += 2;
     if (m2Diabetes.toLowerCase().includes('insulin')) m2 += 2;
@@ -96,7 +96,7 @@ export default function ScoresNew() {
     if (m2Chf === 'Yes') m2 += 2;
     if (m2Age75 === 'Yes') m2 += 2;
 
-    if (m2ContrastCat.includes('>200')) m2 += 2;
+    if (m2ContrastCat.includes('&gt;200')) m2 += 2;
     else if (m2ContrastCat.includes('100')) m2 += 1;
 
     if (m2Bleed === 'Yes') m2 += 2;
@@ -105,14 +105,14 @@ export default function ScoresNew() {
 
     setM2Total(m2);
 
-    // --- ACEF: age / LVEF (+1 if SCr >2 mg/dL) ---
+    // --- ACEF: age / LVEF (+1 if SCr &gt;2 mg/dL) ---
     const age = Number(acefAge);
     const lvef = Number(acefLvef);
     const scr = Number(acefScr);
     let acef = 0;
-    if (!isNaN(age) && age > 0 && !isNaN(lvef) && lvef > 0) {
+    if (!isNaN(age) && age &gt; 0 && !isNaN(lvef) && lvef &gt; 0) {
       acef = age / lvef;
-      if (!isNaN(scr) && scr > 2) acef += 1;
+      if (!isNaN(scr) && scr &gt; 2) acef += 1;
     }
     setAcefScore(Number(acef.toFixed(2)));
   }, [
@@ -123,7 +123,7 @@ export default function ScoresNew() {
   ]);
 
   // save
-  const save = async () => {
+  const save = async () =&gt; {
     setMsg(null);
     if (!encounterId) { setMsg('Pick encounter'); return; }
 
@@ -160,7 +160,7 @@ export default function ScoresNew() {
       acef_age_years: acefAge ? Number(acefAge) : null,
       acef_lvef_pct: acefLvef ? Number(acefLvef) : null,
       acef_scr_mg_dl: acefScr ? Number(acefScr) : null,
-      acef_indicator_scr_gt2: acefScr ? (Number(acefScr) > 2 ? 1 : 0) : 0,
+      acef_indicator_scr_gt2: acefScr ? (Number(acefScr) &gt; 2 ? 1 : 0) : 0,
       acef_score: acefScore
     });
 
@@ -169,98 +169,98 @@ export default function ScoresNew() {
   };
 
   return (
-    <main>
-      <h1>Add Scores (Mehran / Mehran-2 / ACEF)</h1>
-      <div style={{ display:'grid', gap:10, maxWidth:760 }}>
-        <label>Encounter
-          <select value={encounterId} onChange={e=>setEncounterId(e.target.value)}>
-            <option value="">-- Select --</option>
-            {encounters.map((e:any)=>(
-              <option key={e.id} value={e.id}>
+    &lt;main&gt;
+      &lt;h1&gt;Add Scores (Mehran / Mehran-2 / ACEF)&lt;/h1&gt;
+      &lt;div style={{ display:'grid', gap:10, maxWidth:760 }}&gt;
+        &lt;label&gt;Encounter
+          &lt;select value={encounterId} onChange={e=&gt;setEncounterId(e.target.value)}&gt;
+            &lt;option value=""&gt;-- Select --&lt;/option&gt;
+            {encounters.map((e:any)=&gt;(
+              &lt;option key={e.id} value={e.id}&gt;
                 {e.patients?.initials || 'NoInit'} — {e.admission_date || 'no date'}
-              </option>
+              &lt;/option&gt;
             ))}
-          </select>
-        </label>
+          &lt;/select&gt;
+        &lt;/label&gt;
 
-        <h3>Mehran 2004</h3>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
-          <label>Hypotension
-            <select value={mHypo} onChange={e=>setMHypo(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>IABP
-            <select value={mIabp} onChange={e=>setMIabp(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>CHF
-            <select value={mChf} onChange={e=>setMChf(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>Age &gt;75
-            <select value={mAge75} onChange={e=>setMAge75(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>Anemia
-            <select value={mAnemia} onChange={e=>setMAnemia(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>Diabetes
-            <select value={mDm} onChange={e=>setMDm(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>Contrast (mL)
-            <input type="number" value={mContrast} onChange={e=>setMContrast(e.target.value)} />
-          </label>
-          <label>Baseline SCr category
-            <select value={mScrCat} onChange={e=>setMScrCat(e.target.value)}>
-              <option value="">-- Select --</option>
-              <option value="1.5-2">1.5–2 mg/dL</option>
-              <option value="2-3">2–3 mg/dL</option>
-              <option value=">3">&gt;3 mg/dL</option>
-            </select>
-          </label>
-        </div>
-        <p><b>Total Mehran score: {mehranTotal}</b></p>
+        &lt;h3&gt;Mehran 2004&lt;/h3&gt;
+        &lt;div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}&gt;
+          &lt;label&gt;Hypotension
+            &lt;select value={mHypo} onChange={e=&gt;setMHypo(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;IABP
+            &lt;select value={mIabp} onChange={e=&gt;setMIabp(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;CHF
+            &lt;select value={mChf} onChange={e=&gt;setMChf(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;Age &gt;75
+            &lt;select value={mAge75} onChange={e=&gt;setMAge75(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;Anemia
+            &lt;select value={mAnemia} onChange={e=&gt;setMAnemia(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;Diabetes
+            &lt;select value={mDm} onChange={e=&gt;setMDm(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;Contrast (mL)
+            &lt;input type="number" value={mContrast} onChange={e=&gt;setMContrast(e.target.value)} /&gt;
+          &lt;/label&gt;
+          &lt;label&gt;Baseline SCr category
+            &lt;select value={mScrCat} onChange={e=&gt;setMScrCat(e.target.value)}&gt;
+              &lt;option value=""&gt;-- Select --&lt;/option&gt;
+              &lt;option value="1.5-2"&gt;1.5–2 mg/dL&lt;/option&gt;
+              &lt;option value="2-3"&gt;2–3 mg/dL&lt;/option&gt;
+              &lt;option value="&gt;3"&gt;&gt;3 mg/dL&lt;/option&gt;
+            &lt;/select&gt;
+          &lt;/label&gt;
+        &lt;/div&gt;
+        &lt;p&gt;&lt;b&gt;Total Mehran score: {mehranTotal}&lt;/b&gt;&lt;/p&gt;
 
-        <h3>Mehran-2 (simplified categories)</h3>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
-          <label>Presentation <input placeholder="Stable / ACS / Shock" value={m2Presentation} onChange={e=>setM2Presentation(e.target.value)} /></label>
-          <label>eGFR category <input placeholder="&gt;=60 / &lt;60 / &lt;30" value={m2Egfr} onChange={e=>setM2Egfr(e.target.value)} /></label>
-          <label>LVEF &lt;40%
-            <select value={m2Lvef} onChange={e=>setM2Lvef(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>Diabetes category <input placeholder="No / Oral / Insulin" value={m2Diabetes} onChange={e=>setM2Diabetes(e.target.value)} /></label>
-          <label>Hb &lt;11 g/dL
-            <select value={m2HbLt11} onChange={e=>setM2HbLt11(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>Basal glucose ≥150 mg/dL
-            <select value={m2Glucose} onChange={e=>setM2Glucose(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>CHF on presentation
-            <select value={m2Chf} onChange={e=>setM2Chf(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>Age &gt;75
-            <select value={m2Age75} onChange={e=>setM2Age75(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>Contrast category <input placeholder="&lt;100 / 100–200 / &gt;200" value={m2ContrastCat} onChange={e=>setM2ContrastCat(e.target.value)} /></label>
-          <label>Procedural bleed
-            <select value={m2Bleed} onChange={e=>setM2Bleed(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>Slow / no flow
-            <select value={m2SlowNoFlow} onChange={e=>setM2SlowNoFlow(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-          <label>Complex anatomy
-            <select value={m2Complex} onChange={e=>setM2Complex(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-          </label>
-        </div>
-        <p><b>Total Mehran-2 score (approx): {m2Total}</b></p>
+        &lt;h3&gt;Mehran-2 (simplified categories)&lt;/h3&gt;
+        &lt;div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}&gt;
+          &lt;label&gt;Presentation &lt;input placeholder="Stable / ACS / Shock" value={m2Presentation} onChange={e=&gt;setM2Presentation(e.target.value)} /&gt;&lt;/label&gt;
+          &lt;label&gt;eGFR category &lt;input placeholder="&gt;=60 / &lt;60 / &lt;30" value={m2Egfr} onChange={e=&gt;setM2Egfr(e.target.value)} /&gt;&lt;/label&gt;
+          &lt;label&gt;LVEF &lt;40%
+            &lt;select value={m2Lvef} onChange={e=&gt;setM2Lvef(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;Diabetes category &lt;input placeholder="No / Oral / Insulin" value={m2Diabetes} onChange={e=&gt;setM2Diabetes(e.target.value)} /&gt;&lt;/label&gt;
+          &lt;label&gt;Hb &lt;11 g/dL
+            &lt;select value={m2HbLt11} onChange={e=&gt;setM2HbLt11(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;Basal glucose ≥150 mg/dL
+            &lt;select value={m2Glucose} onChange={e=&gt;setM2Glucose(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;CHF on presentation
+            &lt;select value={m2Chf} onChange={e=&gt;setM2Chf(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;Age &gt;75
+            &lt;select value={m2Age75} onChange={e=&gt;setM2Age75(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;Contrast category &lt;input placeholder="&lt;100 / 100–200 / &gt;200" value={m2ContrastCat} onChange={e=&gt;setM2ContrastCat(e.target.value)} /&gt;&lt;/label&gt;
+          &lt;label&gt;Procedural bleed
+            &lt;select value={m2Bleed} onChange={e=&gt;setM2Bleed(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;Slow / no flow
+            &lt;select value={m2SlowNoFlow} onChange={e=&gt;setM2SlowNoFlow(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+          &lt;label&gt;Complex anatomy
+            &lt;select value={m2Complex} onChange={e=&gt;setM2Complex(e.target.value)}&gt;{yesno.map(o=&gt;&lt;option key={o.value} value={o.value}&gt;{o.label}&lt;/option&gt;)}&lt;/select&gt;
+          &lt;/label&gt;
+        &lt;/div&gt;
+        &lt;p&gt;&lt;b&gt;Total Mehran-2 score (approx): {m2Total}&lt;/b&gt;&lt;/p&gt;
 
-        <h3>ACEF</h3>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:8 }}>
-          <label>Age (years) <input type="number" value={acefAge} onChange={e=>setAcefAge(e.target.value)} /></label>
-          <label>LVEF (%) <input type="number" value={acefLvef} onChange={e=>setAcefLvef(e.target.value)} /></label>
-          <label>SCr (mg/dL) <input type="number" value={acefScr} onChange={e=>setAcefScr(e.target.value)} /></label>
-        </div>
-        <p><b>ACEF score: {acefScore}</b></p>
+        &lt;h3&gt;ACEF&lt;/h3&gt;
+        &lt;div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:8 }}&gt;
+          &lt;label&gt;Age (years) &lt;input type="number" value={acefAge} onChange={e=&gt;setAcefAge(e.target.value)} /&gt;&lt;/label&gt;
+          &lt;label&gt;LVEF (%) &lt;input type="number" value={acefLvef} onChange={e=&gt;setAcefLvef(e.target.value)} /&gt;&lt;/label&gt;
+          &lt;label&gt;SCr (mg/dL) &lt;input type="number" value={acefScr} onChange={e=&gt;setAcefScr(e.target.value)} /&gt;&lt;/label&gt;
+        &lt;/div&gt;
+        &lt;p&gt;&lt;b&gt;ACEF score: {acefScore}&lt;/b&gt;&lt;/p&gt;
 
-        <button onClick={save}>Save</button>
-        {msg && <p style={{ color: msg==='Saved' ? 'green' : 'red' }}>{msg}</p>}
-      </div>
-    </main>
+        &lt;button onClick={save}&gt;Save&lt;/button&gt;
+        {msg && &lt;p style={{ color: msg==='Saved' ? 'green' : 'red' }}&gt;{msg}&lt;/p&gt;}
+      &lt;/div&gt;
+    &lt;/main&gt;
   );
 }
