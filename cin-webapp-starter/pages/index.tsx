@@ -32,8 +32,7 @@ export default function Home() {
             <Link href="/outcomes/new">✅ Add Outcomes</Link>
             <Link href="/prevention/new">🛡️ Add Prevention</Link>
             <Link href="/scores/new">📊 Add Scores</Link>
-            <Link href="/formulas">🧮 Auto Formulas</Link>
-            
+
 
 
 
