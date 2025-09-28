@@ -1,65 +1,81 @@
-import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '../../../lib/supabase';
 
-// ---------- dropdown option sets (exactly like your screenshots) ----------
-const PROC_TYPES = ['Diagnostic CAG', 'PCI', 'Primary PCI', 'CT Angio', 'Peripheral Angio', 'Other'] as const;
-const INDICATIONS = ['Elective', 'Urgent', 'Emergency/STEMI'] as const;
-const ACCESS_SITES = ['Femoral', 'Radial', 'Brachial'] as const;
-const LESION_COMPLEXITY = ['A', 'B1', 'B2', 'C'] as const;
-const CONTRAST_TYPES = ['Low-osmolar', 'Iso-osmolar', 'Other'] as const;
-const YESNO = ['No', 'Yes'] as const;
+type Opt = 'Yes' | 'No';
 
-type Opt = string;
+const yesno: Opt[] = ['No', 'Yes'];
+
+const procedureTypes = [
+  'Diagnostic CAG',
+  'PCI',
+  'Primary PCI',
+  'CT Angio',
+  'Peripheral Angio',
+  'Other',
+] as const;
+
+const indications = ['Elective', 'Urgent', 'Emergency/STEMI'] as const;
+
+const accessSites = ['Femoral', 'Radial', 'Brachial'] as const;
+
+const lesionClasses = ['A', 'B1', 'B2', 'C'] as const;
+
+const contrastTypes = ['Low-osmolar', 'Iso-osmolar', 'Other'] as const;
 
 export default function PatientProcedure() {
   const router = useRouter();
   const { id } = router.query; // patient id
-  const patientId = useMemo(() => (typeof id === 'string' ? id : ''), [id]);
+  const patientId = id as string | undefined;
 
-  // encounters for this patient (to choose which encounter to attach)
+  const [loading, setLoading] = useState(false);
+
+  // encounter list + chosen encounter
   const [encounters, setEncounters] = useState<any[]>([]);
   const [encounterId, setEncounterId] = useState<string>('');
 
-  // existing procedure row for the chosen encounter (if any)
-  const [procRow, setProcRow] = useState<any | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  // form fields
+  const [procedureType, setProcedureType] =
+    useState<(typeof procedureTypes)[number]>('Diagnostic CAG');
+  const [indication, setIndication] =
+    useState<(typeof indications)[number]>('Elective');
+  const [accessSite, setAccessSite] =
+    useState<(typeof accessSites)[number]>('Radial');
 
-  // ---- form state
-  const [procType, setProcType] = useState<Opt>('Diagnostic CAG');
-  const [indication, setIndication] = useState<Opt>('Elective');
-  const [accessSite, setAccessSite] = useState<Opt>('Radial');
+  const [numStents, setNumStents] = useState<string>(''); // number input as string
+  const [stentType, setStentType] = useState<string>(''); // free text
+  const [vesselsTreated, setVesselsTreated] = useState<string>(''); // free text
 
-  const [stentsNum, setStentsNum] = useState<string>(''); // number
-  const [stentType, setStentType] = useState<string>('');  // e.g. DES/BMS/etc.
-  const [vessels, setVessels] = useState<string>('');      // free text
+  const [lesionClass, setLesionClass] =
+    useState<(typeof lesionClasses)[number]>('A');
 
-  const [lesion, setLesion] = useState<Opt>('A');
-  const [contrastType, setContrastType] = useState<Opt>('Low-osmolar');
-  const [contrastVol, setContrastVol] = useState<string>(''); // number
+  const [contrastType, setContrastType] =
+    useState<(typeof contrastTypes)[number]>('Low-osmolar');
+  const [contrastVolume, setContrastVolume] = useState<string>(''); // mL
 
   const [instability, setInstability] = useState<string>(''); // e.g., hypotension / no-reflow
   const [iabp, setIabp] = useState<Opt>('No');
-  const [nephroDuringPci, setNephroDuringPci] = useState<Opt>('No');
-  const [nephroNote, setNephroNote] = useState<string>('');
-  const [complications, setComplications] = useState<string>(''); // bleeding, perforation, no-reflow, ...
 
-  // helpers
+  const [nephroDuringPci, setNephroDuringPci] = useState<Opt>('No');
+  const [nephroNote, setNephroNote] = useState<string>(''); // names / doses
+
+  const [complications, setComplications] = useState<string>(''); // free text list
+
+  // helper: safe number (empty -> null)
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
 
-  // --------- load encounters for patient
+  // ---------- load encounters for this patient (and sort robustly) ----------
   useEffect(() => {
     if (!patientId) return;
 
     (async () => {
       setLoading(true);
+      // grab ALL columns so we don't crash if a date column is missing
       const { data, error } = await supabase
         .from('encounters')
-        .select('id, date')
-        .eq('patient_id', patientId)
-        .order('date', { ascending: false });
+        .select('*')
+        .eq('patient_id', patientId);
 
       if (error) {
         alert(error.message);
@@ -67,235 +83,377 @@ export default function PatientProcedure() {
         return;
       }
 
-      setEncounters(data ?? []);
-      // pre-select most recent encounter
-      if ((data?.length ?? 0) > 0) setEncounterId(data![0].id);
+      // sort by any "date-like" column we can find
+      const getTime = (e: any) =>
+        new Date(
+          e.date || e.encounter_date || e.performed_at || e.created_at || 0
+        ).getTime();
+
+      const list = (data ?? []).sort((a, b) => getTime(b) - getTime(a));
+      setEncounters(list);
+
+      // label to show in the dropdown
+      const encLabel = (e: any) => {
+        const ts = e.date || e.encounter_date || e.performed_at || e.created_at;
+        return ts ? new Date(ts).toLocaleString() : `Encounter ${e.id}`;
+      };
+      // attach label (purely for UI; DB is unchanged)
+      const withLabels = list.map((e) => ({ ...e, _label: encLabel(e) }));
+      setEncounters(withLabels);
+
+      // pre-select most recent
+      if (withLabels.length > 0) setEncounterId(withLabels[0].id);
       setLoading(false);
     })();
   }, [patientId]);
 
-  // --------- load existing procedure row whenever encounter changes
+  // ---------- load existing procedure row whenever encounter changes ----------
   useEffect(() => {
     if (!encounterId) return;
 
     (async () => {
       setLoading(true);
+
       const { data, error } = await supabase
         .from('procedures')
         .select('*')
         .eq('encounter_id', encounterId)
         .maybeSingle();
 
+      // if it's a "no rows" error, ignore; otherwise show it
       if (error && error.code !== 'PGRST116') {
-        // ignore "no rows" (PGRST116)
         alert(error.message);
+        setLoading(false);
+        return;
       }
 
-      const row = data ?? null;
-      setProcRow(row);
+      if (data) {
+        setProcedureType(
+          (data.procedure_type as typeof procedureTypes[number]) ??
+            'Diagnostic CAG'
+        );
+        setIndication(
+          (data.indication as typeof indications[number]) ?? 'Elective'
+        );
+        setAccessSite(
+          (data.access_site as typeof accessSites[number]) ?? 'Radial'
+        );
 
-      // hydrate form with existing row or defaults
-      setProcType(row?.proc_type ?? 'Diagnostic CAG');
-      setIndication(row?.indication ?? 'Elective');
-      setAccessSite(row?.access_site ?? 'Radial');
+        setNumStents(data.num_stents?.toString() ?? '');
+        setStentType(data.stent_type ?? '');
+        setVesselsTreated(data.vessels_treated ?? '');
 
-      setStentsNum(row?.stents_num != null ? String(row.stents_num) : '');
-      setStentType(row?.stent_type ?? '');
-      setVessels(row?.vessels ?? '');
+        setLesionClass(
+          (data.lesion_complexity as typeof lesionClasses[number]) ?? 'A'
+        );
 
-      setLesion(row?.lesion_complexity ?? 'A');
-      setContrastType(row?.contrast_type ?? 'Low-osmolar');
-      setContrastVol(row?.contrast_volume != null ? String(row.contrast_volume) : '');
+        setContrastType(
+          (data.contrast_type as typeof contrastTypes[number]) ?? 'Low-osmolar'
+        );
+        setContrastVolume(data.contrast_volume_ml?.toString() ?? '');
 
-      setInstability(row?.intra_instability ?? '');
-      setIabp(row?.iabp_used ? 'Yes' : 'No');
-      setNephroDuringPci(row?.nephrotoxic_during_pci ? 'Yes' : 'No');
-      setNephroNote(row?.nephrotoxic_note ?? '');
-      setComplications(row?.complications ?? '');
+        setInstability(data.intra_procedural_instability ?? '');
+        setIabp((data.iabp_used as Opt) ?? 'No');
+
+        setNephroDuringPci(
+          (data.nephrotoxic_drugs_during_pci as Opt) ?? 'No'
+        );
+        setNephroNote(data.nephrotoxic_drugs_note ?? '');
+
+        setComplications(data.complications ?? '');
+      } else {
+        // no row yet — reset to defaults
+        setProcedureType('Diagnostic CAG');
+        setIndication('Elective');
+        setAccessSite('Radial');
+
+        setNumStents('');
+        setStentType('');
+        setVesselsTreated('');
+
+        setLesionClass('A');
+
+        setContrastType('Low-osmolar');
+        setContrastVolume('');
+
+        setInstability('');
+        setIabp('No');
+
+        setNephroDuringPci('No');
+        setNephroNote('');
+
+        setComplications('');
+      }
 
       setLoading(false);
     })();
   }, [encounterId]);
 
-  // ---------- save (insert or update via upsert)
+  // ---------- save (upsert on encounter_id) ----------
   const onSave = async () => {
-    if (!patientId || !encounterId) {
-      alert('Please choose an Encounter first.');
+    if (!encounterId) {
+      alert('Please choose an encounter first.');
       return;
     }
-    setSaving(true);
+    setLoading(true);
 
     const payload = {
-      patient_id: patientId,
       encounter_id: encounterId,
-      proc_type: procType,
+      procedure_type: procedureType,
       indication,
       access_site: accessSite,
-      stents_num: num(stentsNum),
+
+      num_stents: num(numStents),
       stent_type: stentType || null,
-      vessels: vessels || null,
-      lesion_complexity: lesion,
+      vessels_treated: vesselsTreated || null,
+
+      lesion_complexity: lesionClass,
       contrast_type: contrastType,
-      contrast_volume: num(contrastVol),
-      intra_instability: instability || null,
-      iabp_used: iabp === 'Yes',
-      nephrotoxic_during_pci: nephroDuringPci === 'Yes',
-      nephrotoxic_note: nephroNote || null,
+      contrast_volume_ml: num(contrastVolume),
+
+      intra_procedural_instability: instability || null,
+      iabp_used: iabp,
+
+      nephrotoxic_drugs_during_pci: nephroDuringPci,
+      nephrotoxic_drugs_note: nephroNote || null,
+
       complications: complications || null,
     };
 
-    // If there is an existing row, include its id to update; else let upsert match on (encounter_id)
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from('procedures')
-      .upsert(payload, { onConflict: 'encounter_id' })
-      .select()
-      .maybeSingle();
+      .upsert(payload, { onConflict: 'encounter_id' });
 
-    setSaving(false);
+    setLoading(false);
 
     if (error) {
       alert(error.message);
     } else {
-      setProcRow(data);
-      alert('Procedure saved.');
+      alert('Saved!');
     }
   };
 
-  if (!patientId) return <p style={{ padding: 20 }}>Loading…</p>;
-
   return (
-    <main style={{ padding: 20, maxWidth: 820 }}>
+    <main style={{ padding: 20, maxWidth: 740 }}>
       <h1>Procedure</h1>
-
       <p>
-        <Link href={`/patients/${patientId}`}>← Back to Patient</Link>
+        <Link href={`/patients/${patientId}`}>{'← Back to Patient'}</Link>
       </p>
 
-      {/* Encounter selector */}
-      <label>
-        Encounter{' '}
-        <select
-          value={encounterId}
-          onChange={(e) => setEncounterId(e.target.value)}
-        >
-          <option value="">-- Select --</option>
-          {encounters.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.date ? new Date(e.date).toLocaleString() : e.id}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <hr />
-
-      {/* the form */}
+      {/* Encounter */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <label>
-          Procedure Type{' '}
-          <select value={procType} onChange={(e) => setProcType(e.target.value)}>
-            {PROC_TYPES.map((o) => (
-              <option key={o} value={o}>{o}</option>
+          Encounter{' '}
+          <select
+            value={encounterId}
+            onChange={(e) => setEncounterId(e.target.value)}
+          >
+            {encounters.length === 0 && <option value="">-- Select --</option>}
+            {encounters.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e._label ?? `Encounter ${e.id}`}
+              </option>
             ))}
           </select>
         </label>
 
+        {/* Indication */}
         <label>
           Indication{' '}
-          <select value={indication} onChange={(e) => setIndication(e.target.value)}>
-            {INDICATIONS.map((o) => (
-              <option key={o} value={o}>{o}</option>
+          <select
+            value={indication}
+            onChange={(e) =>
+              setIndication(e.target.value as (typeof indications)[number])
+            }
+          >
+            {indications.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
             ))}
           </select>
         </label>
 
+        {/* Procedure type */}
+        <label>
+          Procedure Type{' '}
+          <select
+            value={procedureType}
+            onChange={(e) =>
+              setProcedureType(e.target.value as (typeof procedureTypes)[number])
+            }
+          >
+            {procedureTypes.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {/* Access site */}
         <label>
           Access Site{' '}
-          <select value={accessSite} onChange={(e) => setAccessSite(e.target.value)}>
-            {ACCESS_SITES.map((o) => (
-              <option key={o} value={o}>{o}</option>
+          <select
+            value={accessSite}
+            onChange={(e) =>
+              setAccessSite(e.target.value as (typeof accessSites)[number])
+            }
+          >
+            {accessSites.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
             ))}
           </select>
         </label>
 
+        {/* Number of stents */}
         <label>
           Number of Stents
-          <input type="number" value={stentsNum} onChange={(e) => setStentsNum(e.target.value)} />
+          <input
+            type="number"
+            value={numStents}
+            onChange={(e) => setNumStents(e.target.value)}
+            placeholder=""
+          />
         </label>
 
-        <label>
-          Stent Type (DES/BMS/etc.)
-          <input value={stentType} onChange={(e) => setStentType(e.target.value)} />
-        </label>
-
+        {/* Vessels treated */}
         <label>
           Vessels Treated
-          <input value={vessels} onChange={(e) => setVessels(e.target.value)} />
+          <input
+            type="text"
+            value={vesselsTreated}
+            onChange={(e) => setVesselsTreated(e.target.value)}
+            placeholder=""
+          />
         </label>
 
+        {/* Stent type */}
+        <label>
+          Stent Type (DES/BMS/etc.)
+          <input
+            type="text"
+            value={stentType}
+            onChange={(e) => setStentType(e.target.value)}
+            placeholder="DES/BMS/etc."
+          />
+        </label>
+
+        {/* Lesion complexity */}
         <label>
           Lesion Complexity{' '}
-          <select value={lesion} onChange={(e) => setLesion(e.target.value)}>
-            {LESION_COMPLEXITY.map((o) => (
-              <option key={o} value={o}>{o}</option>
+          <select
+            value={lesionClass}
+            onChange={(e) =>
+              setLesionClass(e.target.value as (typeof lesionClasses)[number])
+            }
+          >
+            {lesionClasses.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
             ))}
           </select>
         </label>
 
+        {/* Contrast type */}
         <label>
           Contrast Type{' '}
-          <select value={contrastType} onChange={(e) => setContrastType(e.target.value)}>
-            {CONTRAST_TYPES.map((o) => (
-              <option key={o} value={o}>{o}</option>
+          <select
+            value={contrastType}
+            onChange={(e) =>
+              setContrastType(e.target.value as (typeof contrastTypes)[number])
+            }
+          >
+            {contrastTypes.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
             ))}
           </select>
         </label>
 
+        {/* Contrast volume */}
         <label>
           Contrast Volume (mL)
-          <input type="number" value={contrastVol} onChange={(e) => setContrastVol(e.target.value)} />
+          <input
+            type="number"
+            value={contrastVolume}
+            onChange={(e) => setContrastVolume(e.target.value)}
+            placeholder=""
+          />
         </label>
 
+        {/* Instability */}
         <label>
           Intra-procedural Instability (e.g., hypotension / no-reflow)
-          <input value={instability} onChange={(e) => setInstability(e.target.value)} />
+          <input
+            type="text"
+            value={instability}
+            onChange={(e) => setInstability(e.target.value)}
+            placeholder="e.g., hypotension / no-reflow"
+          />
         </label>
 
+        {/* IABP */}
         <label>
           IABP Used{' '}
-          <select value={iabp} onChange={(e) => setIabp(e.target.value)}>
-            {YESNO.map((o) => (
-              <option key={o} value={o}>{o}</option>
+          <select
+            value={iabp}
+            onChange={(e) => setIabp(e.target.value as Opt)}
+          >
+            {yesno.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
             ))}
           </select>
         </label>
 
+        {/* Nephrotoxic drugs during PCI */}
         <label>
           Nephrotoxic Drugs During PCI{' '}
-          <select value={nephroDuringPci} onChange={(e) => setNephroDuringPci(e.target.value)}>
-            {YESNO.map((o) => (
-              <option key={o} value={o}>{o}</option>
+          <select
+            value={nephroDuringPci}
+            onChange={(e) => setNephroDuringPci(e.target.value as Opt)}
+          >
+            {yesno.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
             ))}
           </select>
         </label>
 
-        <label style={{ gridColumn: '1 / span 2' }}>
-          Nephrotoxic Drugs Note (name/dose if any)
-          <input value={nephroNote} onChange={(e) => setNephroNote(e.target.value)} />
+        {/* Nephro note */}
+        <label>
+          Nephrotoxic Drugs Note (names/doses if any)
+          <input
+            type="text"
+            value={nephroNote}
+            onChange={(e) => setNephroNote(e.target.value)}
+            placeholder="name/dose if any"
+          />
         </label>
 
+        {/* Complications */}
         <label style={{ gridColumn: '1 / span 2' }}>
           Complications (bleeding, perforation, no-reflow…)
-          <input value={complications} onChange={(e) => setComplications(e.target.value)} />
+          <input
+            type="text"
+            value={complications}
+            onChange={(e) => setComplications(e.target.value)}
+            placeholder="bleeding, perforation, no-reflow"
+          />
         </label>
       </div>
 
-      <div style={{ marginTop: 16 }}>
-        <button disabled={saving} onClick={onSave}>
-          {saving ? 'Saving…' : 'Save'}
+      <div style={{ marginTop: 14 }}>
+        <button disabled={loading} onClick={onSave}>
+          {loading ? 'Saving…' : 'Save'}
         </button>
-        {' '}
-        {procRow ? <span style={{ opacity: 0.7 }}>Last saved for this encounter.</span> : null}
       </div>
     </main>
   );
