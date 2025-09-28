@@ -28,7 +28,7 @@ export default function PatientDetail() {
       <h1>Patient Detail</h1>
       <p><b>ID:</b> {patient.id}</p>
       <p><b>Name:</b> {patient.name}</p>
-      <p><b>DOB:</b> {patient.dob}</p>
+      <p><b>Age:</b> {patient.age_years}</p>
           <div style={{ marginTop: 20 }}>
       <h3>Sections</h3>
       <ul>
