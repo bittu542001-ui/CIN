@@ -1,178 +1,355 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { useRouter } from 'next/router';
 
-export default function LabsFullNew() {
+type Opt = 'Normal' | 'Oliguria' | 'Anuria';
+
+type Sex = 'M' | 'F' | 'Other' | null;
+
+function Norm({ text }: { text: string }) {
+  return <small style={{ color: '#666', marginLeft: 8 }}>Norm {text}</small>;
+}
+
+export default function LabsNew() {
+  // encounter + linked patient context
   const [encounters, setEncounters] = useState<any[]>([]);
-  const [encounterId, setEncounterId] = useState('');
+  const [encounterId, setEncounterId] = useState<string>('');
+  const [patient, setPatient] = useState<{ sex: Sex; age_years: number | null } | null>(null);
 
-  // vitals (optional duplicates for analysis convenience)
-  const [bpSys, setBpSys] = useState('');
-  const [bpDia, setBpDia] = useState('');
-  const [hr, setHr] = useState('');
-  const [rr, setRr] = useState('');
-  const [tempC, setTempC] = useState('');
-  const [spo2, setSpo2] = useState('');
+  // -------- vitals
+  const [sbp, setSbp] = useState('');      // mmHg
+  const [dbp, setDbp] = useState('');      // mmHg
+  const [hr, setHr] = useState('');        // /min
+  const [rr, setRr] = useState('');        // /min
+  const [tempC, setTempC] = useState('');  // °C (keep your units as in DB)
+  const [spo2, setSpo2] = useState('');    // %
 
-  // renal & electrolytes (baseline)
-  const [scrBase, setScrBase] = useState('');
-  const [bun, setBun] = useState('');
-  const [egfr, setEgfr] = useState('');
+  // -------- renal & electrolytes
+  const [scrBase, setScrBase] = useState(''); // mg/dL
+  const [egfr, setEgfr] = useState('');       // mL/min/1.73m2
+  const [bun, setBun] = useState('');         // mg/dL
   const [na, setNa] = useState('');
   const [k, setK] = useState('');
-  const [cl, setCl] = useState('');
   const [hco3, setHco3] = useState('');
-  const [ca, setCa] = useState('');
-  const [mg, setMg] = useState('');
-  const [phos, setPhos] = useState('');
+  const [cl, setCl] = useState('');
+  const [ca, setCa] = useState('');           // mmol/L
+  const [mg, setMg] = useState('');           // mmol/L
+  const [phos, setPhos] = useState('');       // mmol/L
 
-  // hematology & others
-  const [hb, setHb] = useState('');
-  const [hct, setHct] = useState('');
-  const [wbc, setWbc] = useState('');
-  const [plt, setPlt] = useState('');
-  const [alb, setAlb] = useState('');
-  const [gluF, setGluF] = useState('');
-  const [gluR, setGluR] = useState('');
-  const [crp, setCrp] = useState('');
+  // -------- heme & others
+  const [hb, setHb] = useState('');         // g/dL
+  const [hct, setHct] = useState('');       // %
+  const [wbc, setWbc] = useState('');       // 10^3/µL
+  const [plt, setPlt] = useState('');       // 10^3/µL
+  const [albumin, setAlbumin] = useState(''); // g/dL
+  const [gluF, setGluF] = useState('');     // mg/dL
+  const [gluR, setGluR] = useState('');     // mg/dL
+  const [crp, setCrp] = useState('');       // mg/L
 
-  // urine
-  const [urine24, setUrine24] = useState('');
-  const [urineCat, setUrineCat] = useState(''); // Oliguria/Normal/Anuria
+  // -------- urine & serial SCr
+  const [urine24, setUrine24] = useState(''); // mL
+  const [urineCat, setUrineCat] = useState<Opt>('Normal');
 
-  // serial SCr
   const [scr24, setScr24] = useState('');
   const [scr48, setScr48] = useState('');
   const [scr72, setScr72] = useState('');
 
-  const [msg, setMsg] = useState<string|null>(null);
-  const router = useRouter();
+  const num = (v: string) => (v.trim() === '' ? null : Number(v));
 
+  // ---------------- Load encounters (latest first)
   useEffect(() => {
-    supabase.from('encounters')
-      .select('id, admission_date, patients(initials)')
-      .order('admission_date', { ascending: false })
-      .then(({ data, error }) => { if (error) setMsg(error.message); else setEncounters(data||[]); });
+    (async () => {
+      const { data, error } = await supabase
+        .from('encounters')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) { alert(error.message); return; }
+      setEncounters(data ?? []);
+      if ((data ?? []).length > 0) setEncounterId((data as any[])[0].id);
+    })();
   }, []);
 
+  // ---------------- Load patient context when encounter changes
+  useEffect(() => {
+    (async () => {
+      if (!encounterId) { setPatient(null); return; }
+      const { data: enc, error: e1 } = await supabase
+        .from('encounters')
+        .select('patient_id')
+        .eq('id', encounterId)
+        .maybeSingle();
+      if (e1) { alert(e1.message); return; }
+      if (!enc) { setPatient(null); return; }
+
+      const { data: pat, error: e2 } = await supabase
+        .from('patients')
+        .select('sex, age_years')
+        .eq('id', (enc as any).patient_id)
+        .maybeSingle();
+
+      if (e2) { alert(e2.message); return; }
+      setPatient(pat ?? null);
+    })();
+  }, [encounterId]);
+
+  // ---------------- Normal ranges (adult defaults; adapt by sex/age where meaningful)
+  const norms = useMemo(() => {
+    const sex = (patient?.sex ?? null) as Sex;
+    const age = patient?.age_years ?? null;
+    const adult = (age ?? 18) >= 18;
+
+    const male = sex === 'M';
+    const female = sex === 'F';
+
+    // Vitals (adults). If pediatric, show a broad reminder.
+    const HR = adult ? '60–100 /min' : 'age-dependent';
+    const RR = adult ? '12–20 /min' : 'age-dependent';
+
+    // Temperature (°C)
+    const TEMP = '36.1–37.2 °C';
+
+    // Hb / Hct depend on sex (adult)
+    const HB = adult
+      ? male ? '13.5–17.5 g/dL' : female ? '12.0–16.0 g/dL' : '12.0–17.5 g/dL'
+      : '11–16 g/dL (age-dependent)';
+
+    const HCT = adult
+      ? male ? '41–53 %' : female ? '36–46 %' : '36–53 %'
+      : '33–45 % (age-dependent)';
+
+    // SCr: wide adult reference note
+    const SCr = adult
+      ? female ? '≈0.5–1.1 mg/dL' : male ? '≈0.7–1.3 mg/dL' : '≈0.6–1.3 mg/dL'
+      : '≈0.3–1.0 mg/dL (age-dependent)';
+
+    return {
+      SBP: '90–120 mmHg',
+      DBP: '60–80 mmHg',
+      HR,
+      RR,
+      TEMP,
+      SpO2: '≥94 % (room air)',
+
+      SCr,
+      eGFR: '≥60 mL/min/1.73m²',
+      BUN: '7–20 mg/dL',
+
+      Na: '135–145 mmol/L',
+      K: '3.5–5.0 mmol/L',
+      HCO3: '22–28 mmol/L',
+      Cl: '98–106 mmol/L',
+
+      Ca: '2.1–2.6 mmol/L',
+      Mg: '0.70–1.05 mmol/L',
+      Phos: '0.81–1.45 mmol/L',
+
+      Hb: HB,
+      Hct: HCT,
+      WBC: '4.0–11.0 ×10³/µL',
+      Plt: '150–450 ×10³/µL',
+      Alb: '3.5–5.0 g/dL',
+      GluF: '70–99 mg/dL',
+      GluR: '< 140 mg/dL (random)',
+      CRP: '< 5 mg/L',
+
+      Urine24: adult ? '≈1500 mL/day' : 'age-dependent',
+    };
+  }, [patient]);
+
   const save = async () => {
-    setMsg(null);
-    if (!encounterId) { setMsg('Pick encounter'); return; }
+    if (!encounterId) { alert('Pick an encounter'); return; }
 
-    const { error } = await supabase.from('labs_full').insert({
+    const payload = {
       encounter_id: encounterId,
-      bp_sys_mmhg: bpSys ? Number(bpSys) : null,
-      bp_dia_mmhg: bpDia ? Number(bpDia) : null,
-      hr_bpm: hr ? Number(hr) : null,
-      resp_rate_min: rr ? Number(rr) : null,
-      temperature_c: tempC ? Number(tempC) : null,
-      spo2_pct: spo2 ? Number(spo2) : null,
 
-      scr_baseline_mg_dl: scrBase ? Number(scrBase) : null,
-      bun_mg_dl: bun ? Number(bun) : null,
-      egfr_ml_min_1_73: egfr ? Number(egfr) : null,
-      na_mmol_l: na ? Number(na) : null,
-      k_mmol_l: k ? Number(k) : null,
-      cl_mmol_l: cl ? Number(cl) : null,
-      hco3_mmol_l: hco3 ? Number(hco3) : null,
-      ca_mmol_l: ca ? Number(ca) : null,
-      mg_mmol_l: mg ? Number(mg) : null,
-      phosphate_mmol_l: phos ? Number(phos) : null,
+      sbp_mmHg: num(sbp),
+      dbp_mmHg: num(dbp),
+      hr_min: num(hr),
+      rr_min: num(rr),
+      temp_c: num(tempC),
+      spo2_pct: num(spo2),
 
-      hb_g_dl: hb ? Number(hb) : null,
-      hct_pct: hct ? Number(hct) : null,
-      wbc_x10e3_ul: wbc ? Number(wbc) : null,
-      platelets_x10e3_ul: plt ? Number(plt) : null,
-      albumin_g_dl: alb ? Number(alb) : null,
-      glucose_fasting_mg_dl: gluF ? Number(gluF) : null,
-      glucose_random_mg_dl: gluR ? Number(gluR) : null,
-      crp_mg_l: crp ? Number(crp) : null,
+      scr_baseline_mg_dl: num(scrBase),
+      egfr: num(egfr),
+      bun_mg_dl: num(bun),
 
-      urine_output_24h_ml: urine24 ? Number(urine24) : null,
-      urine_category: urineCat || null,
+      na_mmol_l: num(na),
+      k_mmol_l: num(k),
+      hco3_mmol_l: num(hco3),
+      cl_mmol_l: num(cl),
+      ca_mmol_l: num(ca),
+      mg_mmol_l: num(mg),
+      phosphate_mmol_l: num(phos),
 
-      scr_24h_mg_dl: scr24 ? Number(scr24) : null,
-      scr_48h_mg_dl: scr48 ? Number(scr48) : null,
-      scr_72h_mg_dl: scr72 ? Number(scr72) : null
-    });
+      hb_g_dl: num(hb),
+      hct_pct: num(hct),
+      wbc_10e3_uL: num(wbc),
+      platelets_10e3_uL: num(plt),
+      albumin_g_dl: num(albumin),
+      glucose_fasting_mg_dl: num(gluF),
+      glucose_random_mg_dl: num(gluR),
+      crp_mg_l: num(crp),
 
-    if (error) setMsg(error.message); else { setMsg('Saved'); router.push('/'); }
+      urine_output_24h_ml: num(urine24),
+      urine_category: urineCat,
+
+      scr_24h_mg_dl: num(scr24),
+      scr_48h_mg_dl: num(scr48),
+      scr_72h_mg_dl: num(scr72),
+    };
+
+    const { error } = await supabase
+      .from('labs')
+      .upsert(payload, { onConflict: 'encounter_id' });
+
+    if (error) alert(error.message);
+    else alert('Saved');
   };
 
   return (
-    <main>
+    <main style={{ padding: 20, maxWidth: 1000 }}>
       <h1>Add Labs (Full)</h1>
-      <div style={{ display:'grid', gap:8, maxWidth:720 }}>
-        <label>Encounter
-          <select value={encounterId} onChange={e=>setEncounterId(e.target.value)}>
-            <option value="">-- Select --</option>
-            {encounters.map((e:any)=>(
-              <option key={e.id} value={e.id}>
-                {e.patients?.initials || 'NoInit'} — {e.admission_date || 'no date'}
-              </option>
-            ))}
-          </select>
+
+      {/* Encounter picker */}
+      <label>
+        Encounter{' '}
+        <select value={encounterId} onChange={e => setEncounterId(e.target.value)}>
+          {encounters.map(e => (
+            <option key={e.id} value={e.id}>
+              {e.id}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div style={{ height: 16 }} />
+
+      {/* Vitals */}
+      <h3>Vitals</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <label>SBP (mmHg) <Norm text={norms.SBP} />
+          <input type="number" value={sbp} onChange={e => setSbp(e.target.value)} />
+        </label>
+        <label>DBP (mmHg) <Norm text={norms.DBP} />
+          <input type="number" value={dbp} onChange={e => setDbp(e.target.value)} />
         </label>
 
-        <h3>Vitals</h3>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
-          <label>SBP (mmHg) <input type="number" value={bpSys} onChange={e=>setBpSys(e.target.value)} /></label>
-          <label>DBP (mmHg) <input type="number" value={bpDia} onChange={e=>setBpDia(e.target.value)} /></label>
-          <label>HR (/min) <input type="number" value={hr} onChange={e=>setHr(e.target.value)} /></label>
-          <label>RR (/min) <input type="number" value={rr} onChange={e=>setRr(e.target.value)} /></label>
-          <label>Temp (°C) <input type="number" step="0.1" value={tempC} onChange={e=>setTempC(e.target.value)} /></label>
-          <label>SpO₂ (%) <input type="number" value={spo2} onChange={e=>setSpo2(e.target.value)} /></label>
-        </div>
+        <label>HR (/min) <Norm text={norms.HR} />
+          <input type="number" value={hr} onChange={e => setHr(e.target.value)} />
+        </label>
+        <label>RR (/min) <Norm text={norms.RR} />
+          <input type="number" value={rr} onChange={e => setRr(e.target.value)} />
+        </label>
 
-        <h3>Renal & Electrolytes</h3>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
-          <label>SCr baseline (mg/dL) <input type="number" step="0.01" value={scrBase} onChange={e=>setScrBase(e.target.value)} /></label>
-          <label>BUN (mg/dL) <input type="number" step="0.1" value={bun} onChange={e=>setBun(e.target.value)} /></label>
-          <label>eGFR <input type="number" step="0.1" value={egfr} onChange={e=>setEgfr(e.target.value)} /></label>
-          <label>Na (mmol/L) <input type="number" step="1" value={na} onChange={e=>setNa(e.target.value)} /></label>
-          <label>K (mmol/L) <input type="number" step="0.1" value={k} onChange={e=>setK(e.target.value)} /></label>
-          <label>Cl (mmol/L) <input type="number" step="1" value={cl} onChange={e=>setCl(e.target.value)} /></label>
-          <label>HCO₃ (mmol/L) <input type="number" step="0.5" value={hco3} onChange={e=>setHco3(e.target.value)} /></label>
-          <label>Ca (mmol/L) <input type="number" step="0.01" value={ca} onChange={e=>setCa(e.target.value)} /></label>
-          <label>Mg (mmol/L) <input type="number" step="0.01" value={mg} onChange={e=>setMg(e.target.value)} /></label>
-          <label>Phosphate (mmol/L) <input type="number" step="0.01" value={phos} onChange={e=>setPhos(e.target.value)} /></label>
-        </div>
-
-        <h3>Hematology & Others</h3>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
-          <label>Hb (g/dL) <input type="number" step="0.1" value={hb} onChange={e=>setHb(e.target.value)} /></label>
-          <label>Hct (%) <input type="number" step="0.1" value={hct} onChange={e=>setHct(e.target.value)} /></label>
-          <label>WBC (10³/µL) <input type="number" step="0.1" value={wbc} onChange={e=>setWbc(e.target.value)} /></label>
-          <label>Platelets (10³/µL) <input type="number" step="1" value={plt} onChange={e=>setPlt(e.target.value)} /></label>
-          <label>Albumin (g/dL) <input type="number" step="0.1" value={alb} onChange={e=>setAlb(e.target.value)} /></label>
-          <label>Glucose fasting (mg/dL) <input type="number" step="1" value={gluF} onChange={e=>setGluF(e.target.value)} /></label>
-          <label>Glucose random (mg/dL) <input type="number" step="1" value={gluR} onChange={e=>setGluR(e.target.value)} /></label>
-          <label>CRP (mg/L) <input type="number" step="0.1" value={crp} onChange={e=>setCrp(e.target.value)} /></label>
-        </div>
-
-        <h3>Urine</h3>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
-          <label>Urine output 24h (mL) <input type="number" step="1" value={urine24} onChange={e=>setUrine24(e.target.value)} /></label>
-          <label>Category
-            <select value={urineCat} onChange={e=>setUrineCat(e.target.value)}>
-              <option value="">-- Select --</option>
-              <option value="Oliguria">Oliguria</option>
-              <option value="Normal">Normal</option>
-              <option value="Anuria">Anuria</option>
-            </select>
-          </label>
-        </div>
-
-        <h3>Serial SCr</h3>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
-          <label>SCr 24h (mg/dL) <input type="number" step="0.01" value={scr24} onChange={e=>setScr24(e.target.value)} /></label>
-          <label>SCr 48h (mg/dL) <input type="number" step="0.01" value={scr48} onChange={e=>setScr48(e.target.value)} /></label>
-          <label>SCr 72h (mg/dL) <input type="number" step="0.01" value={scr72} onChange={e=>setScr72(e.target.value)} /></label>
-        </div>
-
-        <button onClick={save}>Save</button>
-        {msg && <p style={{ color: msg==='Saved' ? 'green' : 'red' }}>{msg}</p>}
+        <label>Temp (°C) <Norm text={norms.TEMP} />
+          <input type="number" step="0.1" value={tempC} onChange={e => setTempC(e.target.value)} />
+        </label>
+        <label>SpO₂ (%) <Norm text={norms.SpO2} />
+          <input type="number" step="1" value={spo2} onChange={e => setSpo2(e.target.value)} />
+        </label>
       </div>
+
+      {/* Renal & electrolytes */}
+      <h3 style={{ marginTop: 18 }}>Renal &amp; Electrolytes</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <label>SCr baseline (mg/dL) <Norm text={norms.SCr} />
+          <input type="number" step="0.01" value={scrBase} onChange={e => setScrBase(e.target.value)} />
+        </label>
+        <label>BUN (mg/dL) <Norm text={norms.BUN} />
+          <input type="number" step="1" value={bun} onChange={e => setBun(e.target.value)} />
+        </label>
+
+        <label>eGFR <Norm text={norms.eGFR} />
+          <input type="number" step="1" value={egfr} onChange={e => setEgfr(e.target.value)} />
+        </label>
+        <label>Na (mmol/L) <Norm text={norms.Na} />
+          <input type="number" step="0.1" value={na} onChange={e => setNa(e.target.value)} />
+        </label>
+
+        <label>K (mmol/L) <Norm text={norms.K} />
+          <input type="number" step="0.1" value={k} onChange={e => setK(e.target.value)} />
+        </label>
+        <label>Cl (mmol/L) <Norm text={norms.Cl} />
+          <input type="number" step="0.1" value={cl} onChange={e => setCl(e.target.value)} />
+        </label>
+
+        <label>HCO₃ (mmol/L) <Norm text={norms.HCO3} />
+          <input type="number" step="0.1" value={hco3} onChange={e => setHco3(e.target.value)} />
+        </label>
+        <label>Ca (mmol/L) <Norm text={norms.Ca} />
+          <input type="number" step="0.01" value={ca} onChange={e => setCa(e.target.value)} />
+        </label>
+
+        <label>Mg (mmol/L) <Norm text={norms.Mg} />
+          <input type="number" step="0.01" value={mg} onChange={e => setMg(e.target.value)} />
+        </label>
+        <label>Phosphate (mmol/L) <Norm text={norms.Phos} />
+          <input type="number" step="0.01" value={phos} onChange={e => setPhos(e.target.value)} />
+        </label>
+      </div>
+
+      {/* Hematology & others */}
+      <h3 style={{ marginTop: 18 }}>Hematology &amp; Others</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <label>Hb (g/dL) <Norm text={norms.Hb} />
+          <input type="number" step="0.1" value={hb} onChange={e => setHb(e.target.value)} />
+        </label>
+        <label>Hct (%) <Norm text={norms.Hct} />
+          <input type="number" step="0.1" value={hct} onChange={e => setHct(e.target.value)} />
+        </label>
+
+        <label>WBC (10³/µL) <Norm text={norms.WBC} />
+          <input type="number" step="0.1" value={wbc} onChange={e => setWbc(e.target.value)} />
+        </label>
+        <label>Platelets (10³/µL) <Norm text={norms.Plt} />
+          <input type="number" step="1" value={plt} onChange={e => setPlt(e.target.value)} />
+        </label>
+
+        <label>Albumin (g/dL) <Norm text={norms.Alb} />
+          <input type="number" step="0.1" value={albumin} onChange={e => setAlbumin(e.target.value)} />
+        </label>
+        <label>Glucose fasting (mg/dL) <Norm text={norms.GluF} />
+          <input type="number" step="1" value={gluF} onChange={e => setGluF(e.target.value)} />
+        </label>
+
+        <label>Glucose random (mg/dL) <Norm text={norms.GluR} />
+          <input type="number" step="1" value={gluR} onChange={e => setGluR(e.target.value)} />
+        </label>
+        <label>CRP (mg/L) <Norm text={norms.CRP} />
+          <input type="number" step="0.1" value={crp} onChange={e => setCrp(e.target.value)} />
+        </label>
+      </div>
+
+      {/* Urine */}
+      <h3 style={{ marginTop: 18 }}>Urine</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <label>Urine output 24h (mL) <Norm text={norms.Urine24} />
+          <input type="number" step="1" value={urine24} onChange={e => setUrine24(e.target.value)} />
+        </label>
+        <label>Category
+          <select value={urineCat} onChange={e => setUrineCat(e.target.value as Opt)}>
+            <option>Normal</option>
+            <option>Oliguria</option>
+            <option>Anuria</option>
+          </select>
+        </label>
+      </div>
+
+      {/* Serial SCr */}
+      <h3 style={{ marginTop: 18 }}>Serial SCr</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <label>SCr 24h (mg/dL)
+          <input type="number" step="0.01" value={scr24} onChange={e => setScr24(e.target.value)} />
+        </label>
+        <label>SCr 48h (mg/dL)
+          <input type="number" step="0.01" value={scr48} onChange={e => setScr48(e.target.value)} />
+        </label>
+        <label>SCr 72h (mg/dL)
+          <input type="number" step="0.01" value={scr72} onChange={e => setScr72(e.target.value)} />
+        </label>
+      </div>
+
+      <div style={{ height: 16 }} />
+      <button onClick={save}>Save</button>
     </main>
   );
 }
