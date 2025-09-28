@@ -1,247 +1,307 @@
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { supabase } from '../../../lib/supabase';
 
-// Dropdown options
-const yesNo = [
-  { value: 'No', label: 'No' },
-  { value: 'Yes', label: 'Yes' },
-];
+type Opt = 'Yes' | 'No';
 
-function num(v: string) {
-  if (v === '' || v === null || v === undefined) return null;
-  const n = Number(v);
-  return Number.isNaN(n) ? null : n;
-}
+const NORM = {
+  HBA1C: '4.0–5.6 % (non-diabetic)',
+  LVEF: '50–70 %',
+  HGB: '12–17.5 g/dL',
+  ALB: '3.5–5.0 g/dL',
+  SCr: '≈0.6–1.3 mg/dL',
+  EGFR: '≥60 mL/min/1.73m²',
+  BUN: '7–20 mg/dL',
+};
 
-export default function HistoryRiskByPatient() {
+export default function HistoryRiskPage() {
   const router = useRouter();
-  const { id } = router.query; // patient_id
+  const { id } = router.query; // patient id
 
-  // encounters for this patient
+  // encounters
   const [encounters, setEncounters] = useState<any[]>([]);
   const [encounterId, setEncounterId] = useState<string>('');
 
-  // history_risk row for selected encounter
-  const [row, setRow] = useState<any>(null);
-  const [loadingEnc, setLoadingEnc] = useState(true);
-  const [loadingRow, setLoadingRow] = useState(false);
-  const [saving, setSaving] = useState(false);
+  // toggles
+  const [diabetes, setDiabetes] = useState<Opt>('No');
+  const [hypertension, setHypertension] = useState<Opt>('No');
+  const [dyslipidemia, setDyslipidemia] = useState<Opt>('No');
+  const [ckd, setCkd] = useState<Opt>('No');
+  const [onDialysis, setOnDialysis] = useState<Opt>('No');
+  const [priorContrast7d, setPriorContrast7d] = useState<Opt>('No');
+  const [prevCin, setPrevCin] = useState<Opt>('No');
+  const [ihd, setIhd] = useState<Opt>('No');
+  const [pad, setPad] = useState<Opt>('No');
+  const [cva, setCva] = useState<Opt>('No');
+  const [chfNyha34, setChfNyha34] = useState<Opt>('No');
+  const [anemia, setAnemia] = useState<Opt>('No');
+  const [hypoAlb, setHypoAlb] = useState<Opt>('No');
+  const [smoking, setSmoking] = useState<Opt>('No');
+  const [alcohol, setAlcohol] = useState<Opt>('No');
 
-  // 1) load encounters
+  // numbers / text
+  const [hba1c, setHba1c] = useState('');
+  const [ckdStage, setCkdStage] = useState('');
+  const [lvef, setLvef] = useState('');
+  const [hb, setHb] = useState('');
+  const [albumin, setAlbumin] = useState('');
+  const [scr, setScr] = useState('');
+  const [egfr, setEgfr] = useState('');
+  const [bun, setBun] = useState('');
+  const [nephro48h, setNephro48h] = useState('');
+
+  const [loading, setLoading] = useState(false);
+
+  const num = (v: string) => (v.trim() === '' ? null : Number(v));
+
+  // -------- load encounters (robust sorting)
   useEffect(() => {
     if (!id) return;
     (async () => {
-      setLoadingEnc(true);
+      setLoading(true);
       const { data, error } = await supabase
         .from('encounters')
-        .select('id, enc_date, enc_type')
-        .eq('patient_id', id)
-        .order('enc_date', { ascending: false });
-      if (error) { alert(error.message); return; }
-      setEncounters(data || []);
-      if ((data || []).length && !encounterId) setEncounterId((data![0] as any).id);
-      setLoadingEnc(false);
+        .select('*')
+        .eq('patient_id', id);
+
+      if (error) {
+        alert(error.message);
+        setLoading(false);
+        return;
+      }
+      const getTime = (e: any) =>
+        new Date(
+          e.date || e.encounter_date || e.performed_at || e.created_at || 0
+        ).getTime();
+      const list = (data ?? []).sort((a, b) => getTime(b) - getTime(a));
+      setEncounters(list);
+      if (list.length > 0) setEncounterId(list[0].id);
+      setLoading(false);
     })();
   }, [id]);
 
-  // 2) load history_risk for selected encounter
+  // -------- load existing history_risk row for this encounter
   useEffect(() => {
     if (!encounterId) return;
     (async () => {
-      setLoadingRow(true);
+      setLoading(true);
       const { data, error } = await supabase
-        .from('history_risk')          // <-- change if your table name differs
+        .from('history_risk')
         .select('*')
         .eq('encounter_id', encounterId)
-        .limit(1)
         .maybeSingle();
-      if (error) { alert(error.message); return; }
-      setRow(data ?? { patient_id: id, encounter_id: encounterId });
-      setLoadingRow(false);
+
+      if (error && (error as any).code !== 'PGRST116') {
+        alert(error.message);
+        setLoading(false);
+        return;
+      }
+      if (data) {
+        setDiabetes((data.diabetes as Opt) ?? 'No');
+        setHba1c(data.hba1c_pct ?? '');
+        setHypertension((data.hypertension as Opt) ?? 'No');
+        setDyslipidemia((data.dyslipidemia as Opt) ?? 'No');
+        setCkd((data.ckd as Opt) ?? 'No');
+        setCkdStage(data.ckd_stage ?? '');
+        setOnDialysis((data.on_dialysis as Opt) ?? 'No');
+        setPriorContrast7d((data.prior_contrast_7d as Opt) ?? 'No');
+        setPrevCin((data.previous_cin as Opt) ?? 'No');
+        setLvef(data.lvef_pct ?? '');
+        setIhd((data.prior_ihd_mi as Opt) ?? 'No');
+        setPad((data.pad as Opt) ?? 'No');
+        setCva((data.cvd as Opt) ?? 'No');
+        setChfNyha34((data.chf_nyha_iii_iv as Opt) ?? 'No');
+        setAnemia((data.anemia as Opt) ?? 'No');
+        setHb(data.anemia_hb_g_dl ?? '');
+        setHypoAlb((data.hypoalbuminemia as Opt) ?? 'No');
+        setAlbumin(data.albumin_g_dl ?? '');
+        setScr(data.baseline_scr_mg_dl ?? '');
+        setEgfr(data.baseline_egfr ?? '');
+        setBun(data.bun_mg_dl ?? '');
+        setSmoking((data.smoking as Opt) ?? 'No');
+        setAlcohol((data.alcohol as Opt) ?? 'No');
+        setNephro48h(data.nephrotoxic_48h ?? '');
+      }
+      setLoading(false);
     })();
-  }, [encounterId, id]);
+  }, [encounterId]);
 
-  function set(name: string, value: any) {
-    setRow((r:any) => ({ ...r, [name]: value }));
-  }
-
-  async function save() {
-    if (!encounterId) { alert('Please select encounter'); return; }
-    setSaving(true);
-    const payload = { ...row, patient_id: id, encounter_id: encounterId };
-    const { data, error } = await supabase
-      .from('history_risk')            // <-- change if needed
-      .upsert(payload, { onConflict: 'encounter_id' })
-      .select()
-      .single();
-    setSaving(false);
-    if (error) { alert(error.message); return; }
-    setRow(data);
-    alert('Saved!');
-  }
-
-  if (loadingEnc) return <main style={{padding:20}}><p>Loading…</p></main>;
+  // -------- save (upsert)
+  const save = async () => {
+    if (!encounterId) { alert('Please choose an encounter'); return; }
+    setLoading(true);
+    const { error } = await supabase
+      .from('history_risk')
+      .upsert(
+        {
+          encounter_id: encounterId,
+          diabetes,
+          hba1c_pct: num(hba1c),
+          hypertension,
+          dyslipidemia,
+          ckd,
+          ckd_stage: ckdStage || null,
+          on_dialysis: onDialysis,
+          prior_contrast_7d: priorContrast7d,
+          previous_cin: prevCin,
+          lvef_pct: num(lvef),
+          prior_ihd_mi: ihd,
+          pad,
+          cvd: cva,
+          chf_nyha_iii_iv: chfNyha34,
+          anemia,
+          anemia_hb_g_dl: num(hb),
+          hypoalbuminemia: hypoAlb,
+          albumin_g_dl: num(albumin),
+          baseline_scr_mg_dl: num(scr),
+          baseline_egfr: num(egfr),
+          bun_mg_dl: num(bun),
+          smoking,
+          alcohol,
+          nephrotoxic_48h: nephro48h || null,
+        },
+        { onConflict: 'encounter_id' }
+      );
+    setLoading(false);
+    if (error) alert(error.message);
+    else alert('Saved');
+  };
 
   return (
     <main style={{ padding: 20, maxWidth: 900 }}>
-      <h1>History & Risk — Patient {id}</h1>
-      <div style={{ marginBottom: 12 }}>
-        <Link href={`/patients/${id}`}>← Back to Patient</Link>
-      </div>
+      <p><a href={`/patients/${id}`}>&lt; Back to Patient</a></p>
+      <h1>Add History &amp; Risk</h1>
 
-      {/* encounter picker */}
-      <div style={{margin:'8px 0'}}>
-        <label>Encounter&nbsp;</label>
-        <select value={encounterId} onChange={e=>setEncounterId(e.target.value)}>
-          <option value="">-- Select --</option>
+      <label>Encounter{' '}
+        <select value={encounterId} onChange={e => setEncounterId(e.target.value)}>
           {encounters.map(e => (
-            <option key={e.id} value={e.id}>
-              {e.enc_date ?? '—'} {e.enc_type ? `(${e.enc_type})` : ''}
-            </option>
+            <option key={e.id} value={e.id}>{e.id}</option>
           ))}
         </select>
-        &nbsp;&nbsp;
-        <Link href="/encounters/new">+ Add Encounter</Link>
+      </label>
+
+      <div style={{ height: 12 }} />
+
+      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
+        <label>Diabetes{' '}
+          <select value={diabetes} onChange={e=>setDiabetes(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+        <label>HbA1c % <small style={{color:'#666'}}>Norm {NORM.HBA1C}</small>
+          <input type="number" step="0.1" value={hba1c} onChange={e=>setHba1c(e.target.value)} />
+        </label>
+
+        <label>Hypertension{' '}
+          <select value={hypertension} onChange={e=>setHypertension(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+        <label>Dyslipidemia{' '}
+          <select value={dyslipidemia} onChange={e=>setDyslipidemia(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+
+        <label>CKD{' '}
+          <select value={ckd} onChange={e=>setCkd(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+        <label>CKD Stage
+          <input value={ckdStage} onChange={e=>setCkdStage(e.target.value)} />
+        </label>
+
+        <label>On Dialysis{' '}
+          <select value={onDialysis} onChange={e=>setOnDialysis(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+        <label>Prior Contrast within 7 days{' '}
+          <select value={priorContrast7d} onChange={e=>setPriorContrast7d(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+
+        <label>Previous CIN{' '}
+          <select value={prevCin} onChange={e=>setPrevCin(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+        <label>LVEF % <small style={{color:'#666'}}>Norm {NORM.LVEF}</small>
+          <input type="number" step="1" value={lvef} onChange={e=>setLvef(e.target.value)} />
+        </label>
+
+        <label>Prior IHD / MI{' '}
+          <select value={ihd} onChange={e=>setIhd(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+        <label>PAD{' '}
+          <select value={pad} onChange={e=>setPad(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+
+        <label>Cerebrovascular disease{' '}
+          <select value={cva} onChange={e=>setCva(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+        <label>CHF NYHA III/IV{' '}
+          <select value={chfNyha34} onChange={e=>setChfNyha34(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+
+        <label>Anemia{' '}
+          <select value={anemia} onChange={e=>setAnemia(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+        <label>Anemia Hb (g/dL) <small style={{color:'#666'}}>Ref {NORM.HGB}</small>
+          <input type="number" step="0.1" value={hb} onChange={e=>setHb(e.target.value)} />
+        </label>
+
+        <label>Hypoalbuminemia{' '}
+          <select value={hypoAlb} onChange={e=>setHypoAlb(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+        <label>Albumin (g/dL) <small style={{color:'#666'}}>Norm {NORM.ALB}</small>
+          <input type="number" step="0.1" value={albumin} onChange={e=>setAlbumin(e.target.value)} />
+        </label>
+
+        <label>Baseline SCr (mg/dL) <small style={{color:'#666'}}>Ref {NORM.SCr}</small>
+          <input type="number" step="0.01" value={scr} onChange={e=>setScr(e.target.value)} />
+        </label>
+        <label>Baseline eGFR <small style={{color:'#666'}}>Norm {NORM.EGFR}</small>
+          <input type="number" step="1" value={egfr} onChange={e=>setEgfr(e.target.value)} />
+        </label>
+
+        <label>BUN (mg/dL) <small style={{color:'#666'}}>Norm {NORM.BUN}</small>
+          <input type="number" step="1" value={bun} onChange={e=>setBun(e.target.value)} />
+        </label>
+
+        <label>Smoking{' '}
+          <select value={smoking} onChange={e=>setSmoking(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+        <label>Alcohol{' '}
+          <select value={alcohol} onChange={e=>setAlcohol(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
+          </select>
+        </label>
+
+        <label style={{ gridColumn: '1 / span 2' }}>
+          Nephrotoxic drugs within 48h (list)
+          <input value={nephro48h} onChange={e=>setNephro48h(e.target.value)} />
+        </label>
       </div>
 
-      {loadingRow ? <p>Loading…</p> : row && (
-        <form onSubmit={e=>{e.preventDefault(); save();}}>
-          <div style={{display:'grid', gridTemplateColumns:'repeat(2, minmax(280px, 1fr))', gap:'12px'}}>
-
-            {/* Booleans / flags */}
-            <label>Diabetes
-              <select value={row.diabetes ?? 'No'} onChange={e=>set('diabetes', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-            <label>HbA1c %
-              <input type="number" step="0.1" value={row.hba1c_pct ?? ''} onChange={e=>set('hba1c_pct', num(e.target.value))}/>
-            </label>
-
-            <label>Hypertension
-              <select value={row.hypertension ?? 'No'} onChange={e=>set('hypertension', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>Dyslipidemia
-              <select value={row.dyslipidemia ?? 'No'} onChange={e=>set('dyslipidemia', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>CKD
-              <select value={row.ckd ?? 'No'} onChange={e=>set('ckd', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-            <label>CKD Stage
-              <input value={row.ckd_stage ?? ''} onChange={e=>set('ckd_stage', e.target.value)} />
-            </label>
-
-            <label>On Dialysis
-              <select value={row.on_dialysis ?? 'No'} onChange={e=>set('on_dialysis', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>Prior Contrast (within 7 days)
-              <select value={row.prior_contrast_7d ?? 'No'} onChange={e=>set('prior_contrast_7d', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>Previous CIN
-              <select value={row.previous_cin ?? 'No'} onChange={e=>set('previous_cin', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>LVEF %
-              <input type="number" step="0.1" value={row.lvef_pct ?? ''} onChange={e=>set('lvef_pct', num(e.target.value))}/>
-            </label>
-
-            <label>Prior IHD / MI
-              <select value={row.prior_ihd_mi ?? 'No'} onChange={e=>set('prior_ihd_mi', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>PAD
-              <select value={row.pad ?? 'No'} onChange={e=>set('pad', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>Cerebrovascular disease
-              <select value={row.cvd ?? 'No'} onChange={e=>set('cvd', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>CHF NYHA III/IV
-              <select value={row.chf_nyha_iii_iv ?? 'No'} onChange={e=>set('chf_nyha_iii_iv', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>Anemia
-              <select value={row.anemia ?? 'No'} onChange={e=>set('anemia', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>Anemia Hb (g/dL)
-              <input type="number" step="0.1" value={row.anemia_hb_g_dl ?? ''} onChange={e=>set('anemia_hb_g_dl', num(e.target.value))}/>
-            </label>
-
-            <label>Hypoalbuminemia
-              <select value={row.hypoalbuminemia ?? 'No'} onChange={e=>set('hypoalbuminemia', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>Albumin (g/dL)
-              <input type="number" step="0.1" value={row.albumin_g_dl ?? ''} onChange={e=>set('albumin_g_dl', num(e.target.value))}/>
-            </label>
-
-            <label>Baseline SCr (mg/dL)
-              <input type="number" step="0.01" value={row.scr_baseline_mg_dl ?? ''} onChange={e=>set('scr_baseline_mg_dl', num(e.target.value))}/>
-            </label>
-
-            <label>Baseline eGFR
-              <input type="number" step="0.1" value={row.egfr_baseline ?? ''} onChange={e=>set('egfr_baseline', num(e.target.value))}/>
-            </label>
-
-            <label>BUN (mg/dL)
-              <input type="number" step="0.1" value={row.bun_mg_dl ?? ''} onChange={e=>set('bun_mg_dl', num(e.target.value))}/>
-            </label>
-
-            <label>Smoking
-              <select value={row.smoking ?? 'No'} onChange={e=>set('smoking', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>Alcohol
-              <select value={row.alcohol ?? 'No'} onChange={e=>set('alcohol', e.target.value)}>
-                {yesNo.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-
-            <label>Nephrotoxic drugs within 48h (list)
-              <input value={row.nephrotoxins_48h ?? ''} onChange={e=>set('nephrotoxins_48h', e.target.value)}/>
-            </label>
-
-          </div>
-
-          <div style={{marginTop:16}}>
-            <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
-          </div>
-        </form>
-      )}
+      <div style={{ height: 16 }} />
+      <button disabled={loading} onClick={save}>{loading ? 'Saving…' : 'Save'}</button>
     </main>
   );
 }
