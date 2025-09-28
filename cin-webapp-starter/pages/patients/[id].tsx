@@ -1,6 +1,7 @@
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import Link from 'next/link';
 
 export default function PatientDetail() {
   const router = useRouter();
@@ -28,6 +29,19 @@ export default function PatientDetail() {
       <p><b>ID:</b> {patient.id}</p>
       <p><b>Name:</b> {patient.name}</p>
       <p><b>DOB:</b> {patient.dob}</p>
+          <div style={{ marginTop: 20 }}>
+      <h3>Sections</h3>
+      <ul>
+        <li><Link href={`/patients/${patient.id}/baseline`}>Baseline Clinical</Link></li>
+        <li><Link href={`/patients/${patient.id}/history`}>History & Risk</Link></li>
+        <li><Link href={`/patients/${patient.id}/procedure`}>Procedure</Link></li>
+        <li><Link href={`/patients/${patient.id}/labs`}>Labs</Link></li>
+        <li><Link href={`/patients/${patient.id}/outcomes`}>Outcomes</Link></li>
+        <li><Link href={`/patients/${patient.id}/prevention`}>Prevention</Link></li>
+        <li><Link href={`/patients/${patient.id}/scores`}>Scores</Link></li>
+        <li><Link href={`/patients/${patient.id}/formulas`}>Auto Formulas</Link></li>
+      </ul>
+    </div>
       {/* Add other fields from your patients table */}
     </main>
   );
