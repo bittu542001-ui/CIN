@@ -33,6 +33,7 @@ export default function Home() {
             <Link href="/prevention/new">🛡️ Add Prevention</Link>
             <Link href="/scores/new">📊 Add Scores</Link>
             <Link href="/formulas">🧮 Auto Formulas</Link>
+            <Link href="/patients">👀 View Patients</Link>
 
 
 
