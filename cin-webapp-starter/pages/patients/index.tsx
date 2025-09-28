@@ -40,7 +40,8 @@ export default function PatientsList() {
               <td>{p.name}</td>
               <td>{p.dob}</td>
               <td>
-                <Link href={`/patients/${p.id}`}>View</Link>
+                <Link href={`/patients/${p.id}`}>View</Link>{" | "}
+                <Link href={`/patients/${p.id}/edit`}>Edit</Link>
               </td>
             </tr>
           ))}
