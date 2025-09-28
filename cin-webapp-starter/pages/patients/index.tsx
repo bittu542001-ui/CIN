@@ -29,7 +29,7 @@ export default function PatientsList() {
           <tr>
             <th>ID</th>
             <th>Name</th>
-            <th>DOB</th>
+            <th>Age</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -38,7 +38,7 @@ export default function PatientsList() {
             <tr key={p.id}>
               <td>{p.id}</td>
               <td>{p.name}</td>
-              <td>{p.dob}</td>
+              <td>{p.age_years ?? ''}</td>
               <td>
                 <Link href={`/patients/${p.id}`}>View</Link>{" | "}
                 <Link href={`/patients/${p.id}/edit`}>Edit</Link>
