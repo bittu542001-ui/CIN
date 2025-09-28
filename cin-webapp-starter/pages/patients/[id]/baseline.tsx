@@ -206,6 +206,7 @@ export default function PatientBaseline() {
         <label>Baseline support{' '}
           <select value={support} onChange={e=>setSupport(e.target.value as Support)}>
             <option>None</option><option>O2</option
-    </main>
-);                                         
+        </main>
+        );
+        }
                                              
