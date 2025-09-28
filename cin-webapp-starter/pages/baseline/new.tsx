@@ -1,190 +1,193 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '../../lib/supabase';
 import { useRouter } from 'next/router';
+import { supabase } from '../../lib/supabase';
 
-type Opt = { value: string; label: string };
+function Norm({ text }: { text: string }) {
+  return (
+    <span style={{
+      marginLeft: 8, fontSize: 12, padding: '2px 6px',
+      borderRadius: 12, background: '#eef6ff', color: '#246'
+    }}>
+      {text}
+    </span>
+  );
+}
 
-const yesno: Opt[] = [
-  { value: 'No', label: 'No' },
-  { value: 'Yes', label: 'Yes' }
-];
+type Opt = 'Yes' | 'No';
+type Killip = 'I' | 'II' | 'III' | 'IV';
+type HFSeverity = 'None' | 'Mild' | 'Moderate' | 'Severe';
+type Support = 'None' | 'O2' | 'NIV' | 'Invasive ventilation';
 
-const indications: Opt[] = [
-  { value: 'Diagnostic CAG', label: 'Diagnostic CAG' },
-  { value: 'PCI', label: 'PCI' },
-  { value: 'Primary PCI', label: 'Primary PCI' },
-  { value: 'CT Angio', label: 'CT Angio' },
-  { value: 'Peripheral Angio', label: 'Peripheral Angio' },
-  { value: 'Other', label: 'Other' }
-];
+export default function NewBaseline() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
 
-const presentations: Opt[] = [
-  { value: 'Asymptomatic/Stable angina', label: 'Stable angina' },
-  { value: 'Unstable angina', label: 'Unstable angina' },
-  { value: 'NSTEMI', label: 'NSTEMI' },
-  { value: 'STEMI', label: 'STEMI' },
-  { value: 'Cardiogenic shock', label: 'Cardiogenic shock' },
-  { value: 'Other', label: 'Other' }
-];
-
-const killip: Opt[] = ['I','II','III','IV'].map(v=>({value:v,label:v}));
-const hf: Opt[] = ['None','Mild','Moderate','Severe'].map(v=>({value:v,label:v}));
-const support: Opt[] = ['None','IABP','ECMO','Impella','Other'].map(v=>({value:v,label:v}));
-
-export default function BaselineClinicalNew() {
+  // encounter picker
   const [encounters, setEncounters] = useState<any[]>([]);
-  const [encounterId, setEncounterId] = useState('');
+  const [encounterId, setEncounterId] = useState<string>('');
 
-  // CRF fields
-  const [indication, setIndication] = useState('Diagnostic CAG');
-  const [presentation, setPresentation] = useState('Asymptomatic/Stable angina');
-  const [killipC, setKillipC] = useState('I');
-
+  // form fields
+  const [killip, setKillip] = useState<Killip>('I');
   const [hr, setHr] = useState('');
+  const [spo2, setSpo2] = useState('');
   const [sbp, setSbp] = useState('');
   const [dbp, setDbp] = useState('');
   const [map, setMap] = useState('');
-  const [spo2, setSpo2] = useState('');
   const [rr, setRr] = useState('');
-  const [tempC, setTempC] = useState('');
-
-  const [hypotension, setHypotension] = useState('No');
-  const [vaso, setVaso] = useState('No');
+  const [tempF, setTempF] = useState('');
+  const [hypotension, setHypotension] = useState<Opt>('No');
+  const [vasopressors, setVasopressors] = useState<Opt>('No');
   const [vasoNote, setVasoNote] = useState('');
+  const [hfSeverity, setHfSeverity] = useState<HFSeverity>('None');
+  const [support, setSupport] = useState<Support>('None');
 
-  const [hfSigns, setHfSigns] = useState('None');
-  const [supportDev, setSupportDev] = useState('None');
+  // normal ranges (Fahrenheit + MAP auto)
+  const NORMAL = {
+    HR: '60–100 bpm',
+    SpO2: '≥ 95 %',
+    SBP: '90–120 mmHg',
+    DBP: '60–80 mmHg',
+    MAP: 'Calculated automatically',
+    RR: '12–20 /min',
+    TEMP: '97–99 °F'
+  };
 
-  const [msg, setMsg] = useState<string|null>(null);
-  const router = useRouter();
-
+  // calculate MAP automatically
   useEffect(() => {
-    supabase
-      .from('encounters')
-      .select('id, admission_date, patients(initials)')
-      .order('admission_date', { ascending: false })
-      .then(({ data, error }) => {
-        if (error) setMsg(error.message);
-        else setEncounters(data || []);
-      });
-  }, []);
-
-  // auto-calc MAP if SBP/DBP entered (MAP = (SBP + 2*DBP) / 3)
-  useEffect(() => {
-    const s = Number(sbp);
-    const d = Number(dbp);
-    if (!isNaN(s) && !isNaN(d) && sbp !== '' && dbp !== '') {
-      const m = (s + 2 * d) / 3;
-      setMap(String(Math.round(m)));
+    if (sbp && dbp) {
+      const numS = Number(sbp), numD = Number(dbp);
+      const m = (numD + (numS - numD) / 3).toFixed(1);
+      setMap(m);
+    } else {
+      setMap('');
     }
   }, [sbp, dbp]);
 
+  // load encounters
+  useEffect(() => {
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data, error } = await supabase
+        .from('encounters')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (!error) {
+        setEncounters(data ?? []);
+        if ((data ?? []).length) setEncounterId(String(data![0].id));
+      }
+    })();
+  }, []);
+
   const save = async () => {
-    setMsg(null);
-    if (!encounterId) { setMsg('Pick encounter'); return; }
+    if (!encounterId) { alert('Pick encounter'); return; }
+    setLoading(true);
+    const num = (v: string) => (v.trim() === '' ? null : Number(v));
 
-    const { error } = await supabase.from('baseline_clinical').insert({
-      encounter_id: encounterId,
-
-      // clinical
-      indication,
-      clinical_presentation: presentation,
-      killip: killipC,
-
-      // vitals
-      hr_bpm: hr ? Number(hr) : null,
-      sbp_mmhg: sbp ? Number(sbp) : null,
-      dbp_mmhg: dbp ? Number(dbp) : null,
-      map_mmhg: map ? Number(map) : null,
-      spo2_pct: spo2 ? Number(spo2) : null,
-      resp_rate_min: rr ? Number(rr) : null,
-      temperature_c: tempC ? Number(tempC) : null,
-
-      // hemodynamics/support
-      hypotension,
-      vasopressors: vaso,
+    const { error } = await supabase.from('baseline_clinical').upsert({
+      encounter_id: Number(encounterId),
+      killip,
+      hr_bpm: num(hr),
+      spo2_pct: num(spo2),
+      sbp_mmhg: num(sbp),
+      dbp_mmhg: num(dbp),
+      map_mmhg: num(map),
+      resp_rate_min: num(rr),
+      temp_f: num(tempF),
+      hypotension: hypotension === 'Yes',
+      vasopressors: vasopressors === 'Yes',
       vasopressor_note: vasoNote || null,
-      signs_hf: hfSigns,
-      baseline_support: supportDev
-    });
+      hf_severity: hfSeverity,
+      baseline_support: support
+    }, { onConflict: 'encounter_id' });
 
-    if (error) setMsg(error.message);
-    else { setMsg('Saved'); router.push('/'); }
+    setLoading(false);
+    if (error) alert(error.message);
+    else router.push('/'); // back home
   };
 
   return (
-    <main>
+    <main style={{ padding: 20 }}>
       <h1>Add Baseline Clinical</h1>
-      <div style={{ display: 'grid', gap: 10, maxWidth: 640 }}>
-        <label>Encounter
-          <select value={encounterId} onChange={e=>setEncounterId(e.target.value)}>
-            <option value="">-- Select --</option>
-            {encounters.map((e:any)=>(
-              <option key={e.id} value={e.id}>
-                {e.patients?.initials || 'NoInit'} — {e.admission_date || 'no date'}
-              </option>
-            ))}
+
+      <label>Encounter{' '}
+        <select value={encounterId} onChange={e => setEncounterId(e.target.value)}>
+          {encounters.map(e => (
+            <option key={e.id} value={e.id}>
+              {`A — ${new Date(e.created_at ?? e.encounter_date ?? e.performed_at ?? e.id).toISOString().slice(0,10)}`}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div style={{ display: 'grid', gap: 10, gridTemplateColumns: '1fr 1fr', maxWidth: 780, marginTop: 14 }}>
+        <label>Killip{' '}
+          <select value={killip} onChange={e => setKillip(e.target.value as Killip)}>
+            {(['I','II','III','IV'] as Killip[]).map(k => <option key={k} value={k}>{k}</option>)}
           </select>
         </label>
 
-        <label>Indication
-          <select value={indication} onChange={e=>setIndication(e.target.value)}>
-            {indications.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
+        <label>SpO₂ (%)<Norm text={NORMAL.SpO2} />
+          <input type="number" value={spo2} onChange={e=>setSpo2(e.target.value)} />
+        </label>
+
+        <label>HR (bpm)<Norm text={NORMAL.HR} />
+          <input type="number" value={hr} onChange={e=>setHr(e.target.value)} />
+        </label>
+
+        <label>DBP (mmHg)<Norm text={NORMAL.DBP} />
+          <input type="number" value={dbp} onChange={e=>setDbp(e.target.value)} />
+        </label>
+
+        <label>SBP (mmHg)<Norm text={NORMAL.SBP} />
+          <input type="number" value={sbp} onChange={e=>setSbp(e.target.value)} />
+        </label>
+
+        <label>MAP (mmHg)<Norm text={NORMAL.MAP} />
+          <input type="number" value={map} readOnly />
+        </label>
+
+        <label>RR (/min)<Norm text={NORMAL.RR} />
+          <input type="number" value={rr} onChange={e=>setRr(e.target.value)} />
+        </label>
+
+        <label>Temp (°F)<Norm text={NORMAL.TEMP} />
+          <input type="number" step="0.1" value={tempF} onChange={e=>setTempF(e.target.value)} />
+        </label>
+
+        <label>Hypotension{' '}
+          <select value={hypotension} onChange={e=>setHypotension(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
           </select>
         </label>
 
-        <label>Presentation
-          <select value={presentation} onChange={e=>setPresentation(e.target.value)}>
-            {presentations.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
-
-        <label>Killip
-          <select value={killipC} onChange={e=>setKillipC(e.target.value)}>
-            {killip.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <label>HR (bpm) <input type="number" value={hr} onChange={e=>setHr(e.target.value)} /></label>
-          <label>SpO₂ (%) <input type="number" value={spo2} onChange={e=>setSpo2(e.target.value)} /></label>
-          <label>SBP (mmHg) <input type="number" value={sbp} onChange={e=>setSbp(e.target.value)} /></label>
-          <label>DBP (mmHg) <input type="number" value={dbp} onChange={e=>setDbp(e.target.value)} /></label>
-          <label>MAP (mmHg) <input type="number" value={map} onChange={e=>setMap(e.target.value)} /></label>
-          <label>RR (/min) <input type="number" value={rr} onChange={e=>setRr(e.target.value)} /></label>
-          <label>Temp (°C) <input type="number" step="0.1" value={tempC} onChange={e=>setTempC(e.target.value)} /></label>
-        </div>
-
-        <label>Hypotension
-          <select value={hypotension} onChange={e=>setHypotension(e.target.value)}>
-            {yesno.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
-
-        <label>Vasopressors
-          <select value={vaso} onChange={e=>setVaso(e.target.value)}>
-            {yesno.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
+        <label>Vasopressors{' '}
+          <select value={vasopressors} onChange={e=>setVasopressors(e.target.value as Opt)}>
+            <option>No</option><option>Yes</option>
           </select>
         </label>
 
         <label>Vasopressor note
-          <input placeholder="name/dose if any" value={vasoNote} onChange={e=>setVasoNote(e.target.value)} />
+          <input value={vasoNote} onChange={e=>setVasoNote(e.target.value)} placeholder="name/dose if any" />
         </label>
 
-        <label>HF severity
-          <select value={hfSigns} onChange={e=>setHfSigns(e.target.value)}>
-            {hf.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
+        <label>HF severity{' '}
+          <select value={hfSeverity} onChange={e=>setHfSeverity(e.target.value as HFSeverity)}>
+            <option>None</option><option>Mild</option><option>Moderate</option><option>Severe</option>
           </select>
         </label>
 
-        <label>Baseline support
-          <select value={supportDev} onChange={e=>setSupportDev(e.target.value)}>
-            {support.map(o=> <option key={o.value} value={o.value}>{o.label}</option>)}
+        <label>Baseline support{' '}
+          <select value={support} onChange={e=>setSupport(e.target.value as Support)}>
+            <option>None</option><option>O2</option><option>NIV</option><option>Invasive ventilation</option>
           </select>
         </label>
+      </div>
 
-        <button onClick={save}>Save</button>
-        {msg && <p style={{ color: msg==='Saved' ? 'green' : 'red' }}>{msg}</p>}
+      <div style={{ marginTop: 16 }}>
+        <button disabled={loading} onClick={save}>{loading ? 'Saving…' : 'Save'}</button>
       </div>
     </main>
   );
