@@ -1,7 +1,24 @@
-import '../styles/globals.css'
-import type { AppProps } from 'next/app'
+// pages/_app.tsx
+import '../styles/globals.css'; // keep if you have global css; fine if empty
+import type { AppProps } from 'next/app';
+import Head from 'next/head';
 
 export default function MyApp({ Component, pageProps }: AppProps) {
-  return <Component {...pageProps} />
+  return (
+    <>
+      <Head>
+        {/* Quick Tailwind CDN for immediate styling (development/demo only) */}
+        <script src="https://cdn.tailwindcss.com"></script>
+        {/* Optional: configure Tailwind on the fly if you want custom colors */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `tailwind.config = { theme: { extend: {} } }`,
+          }}
+        />
+      </Head>
+      <div className="font-sans antialiased p-6">
+        <Component {...pageProps} />
+      </div>
+    </>
+  );
 }
-
