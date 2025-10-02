@@ -1,3 +1,9 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+
+/* Optional: make body background cleaner */
+body {
+  @apply bg-gray-50 text-gray-800;
+}
