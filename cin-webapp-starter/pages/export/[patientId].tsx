@@ -123,7 +123,9 @@ export default function PatientExportView() {
       <section style={boxStyle}>
         <h2>Baseline Clinical</h2>
         {encounter?.baseline_clinical?.[0]
-          ? <pre style={pre}>{JSON.stringify(encounter.baseline_clinical[0], null, 2)}</pre>
+          ? <pre style={{ background: '#f8f8f8', padding: '8px', overflowX: 'auto' }}>
+  {JSON.stringify(encounter?.baseline_clinical, null, 2)}
+</pre>
           : <p>—</p>}
       </section>
 
