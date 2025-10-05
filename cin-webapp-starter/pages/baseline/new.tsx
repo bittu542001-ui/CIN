@@ -1,17 +1,7 @@
+// pages/baseline/new.tsx
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { supabase } from '../../lib/supabase';
-
-function Norm({ text }: { text: string }) {
-  return (
-    <span style={{
-      marginLeft: 8, fontSize: 12, padding: '2px 6px',
-      borderRadius: 12, background: '#eef6ff', color: '#246'
-    }}>
-      {text}
-    </span>
-  );
-}
 
 type Opt = 'Yes' | 'No';
 type Killip = 'I' | 'II' | 'III' | 'IV';
@@ -22,11 +12,9 @@ export default function NewBaseline() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
-  // encounter picker
   const [encounters, setEncounters] = useState<any[]>([]);
   const [encounterId, setEncounterId] = useState<string>('');
 
-  // form fields
   const [killip, setKillip] = useState<Killip>('I');
   const [hr, setHr] = useState('');
   const [spo2, setSpo2] = useState('');
@@ -41,51 +29,31 @@ export default function NewBaseline() {
   const [hfSeverity, setHfSeverity] = useState<HFSeverity>('None');
   const [support, setSupport] = useState<Support>('None');
 
-  // normal ranges (Fahrenheit + MAP auto)
-  const NORMAL = {
-    HR: '60–100 bpm',
-    SpO2: '≥ 95 %',
-    SBP: '90–120 mmHg',
-    DBP: '60–80 mmHg',
-    MAP: 'Calculated automatically',
-    RR: '12–20 /min',
-    TEMP: '97–99 °F'
-  };
-
-  // calculate MAP automatically
   useEffect(() => {
     if (sbp && dbp) {
       const numS = Number(sbp), numD = Number(dbp);
       const m = (numD + (numS - numD) / 3).toFixed(1);
       setMap(m);
-    } else {
-      setMap('');
-    }
+    } else setMap('');
   }, [sbp, dbp]);
 
-  // load encounters
   useEffect(() => {
     (async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-
-      const { data, error } = await supabase
-        .from('encounters')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (!error) {
-        setEncounters(data ?? []);
-        if ((data ?? []).length) setEncounterId(String(data![0].id));
+      const { data } = await supabase.from('encounters').select('*').order('created_at', { ascending: false });
+      if (data) {
+        setEncounters(data);
+        if (data.length) setEncounterId(String(data[0].id));
       }
     })();
   }, []);
 
   const save = async () => {
-    if (!encounterId) { alert('Pick encounter'); return; }
+    if (!encounterId) return alert('Please select an encounter');
     setLoading(true);
-    const num = (v: string) => (v.trim() === '' ? null : Number(v));
 
+    const num = (v: string) => (v.trim() === '' ? null : Number(v));
     const { error } = await supabase.from('baseline_clinical').upsert({
       encounter_id: Number(encounterId),
       killip,
@@ -105,89 +73,112 @@ export default function NewBaseline() {
 
     setLoading(false);
     if (error) alert(error.message);
-    else router.push('/'); // back home
+    else router.push('/');
   };
 
   return (
-    <main style={{ padding: 20 }}>
-      <h1>Add Baseline Clinical</h1>
+    <main className="min-h-screen bg-base-200 flex items-center justify-center p-6">
+      <div className="card w-full max-w-5xl bg-base-100 shadow-xl">
+        <div className="card-body">
+          <h2 className="card-title text-2xl font-bold mb-4">Add Baseline Clinical</h2>
 
-      <label>Encounter{' '}
-        <select value={encounterId} onChange={e => setEncounterId(e.target.value)}>
-          {encounters.map(e => (
-            <option key={e.id} value={e.id}>
-              {`A — ${new Date(e.created_at ?? e.encounter_date ?? e.performed_at ?? e.id).toISOString().slice(0,10)}`}
-            </option>
-          ))}
-        </select>
-      </label>
+          {/* Encounter */}
+          <div className="form-control mb-4">
+            <label className="label"><span className="label-text">Encounter</span></label>
+            <select className="select select-bordered" value={encounterId} onChange={e => setEncounterId(e.target.value)}>
+              {encounters.map(e => (
+                <option key={e.id} value={e.id}>
+                  {`A — ${new Date(e.created_at).toISOString().slice(0, 10)}`}
+                </option>
+              ))}
+            </select>
+          </div>
 
-      <div style={{ display: 'grid', gap: 10, gridTemplateColumns: '1fr 1fr', maxWidth: 780, marginTop: 14 }}>
-        <label>Killip{' '}
-          <select value={killip} onChange={e => setKillip(e.target.value as Killip)}>
-            {(['I','II','III','IV'] as Killip[]).map(k => <option key={k} value={k}>{k}</option>)}
-          </select>
-        </label>
+          {/* Clinical Fields */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="label">Killip Class</label>
+              <select className="select select-bordered" value={killip} onChange={e => setKillip(e.target.value as Killip)}>
+                {(['I','II','III','IV'] as Killip[]).map(k => <option key={k} value={k}>{k}</option>)}
+              </select>
+            </div>
 
-        <label>SpO₂ (%)<Norm text={NORMAL.SpO2} />
-          <input type="number" value={spo2} onChange={e=>setSpo2(e.target.value)} />
-        </label>
+            <div>
+              <label className="label">SpO₂ (%)</label>
+              <input type="number" className="input input-bordered w-full" value={spo2} onChange={e=>setSpo2(e.target.value)} />
+            </div>
 
-        <label>HR (bpm)<Norm text={NORMAL.HR} />
-          <input type="number" value={hr} onChange={e=>setHr(e.target.value)} />
-        </label>
+            <div>
+              <label className="label">Heart Rate (bpm)</label>
+              <input type="number" className="input input-bordered w-full" value={hr} onChange={e=>setHr(e.target.value)} />
+            </div>
 
-        <label>DBP (mmHg)<Norm text={NORMAL.DBP} />
-          <input type="number" value={dbp} onChange={e=>setDbp(e.target.value)} />
-        </label>
+            <div>
+              <label className="label">Systolic BP (mmHg)</label>
+              <input type="number" className="input input-bordered w-full" value={sbp} onChange={e=>setSbp(e.target.value)} />
+            </div>
 
-        <label>SBP (mmHg)<Norm text={NORMAL.SBP} />
-          <input type="number" value={sbp} onChange={e=>setSbp(e.target.value)} />
-        </label>
+            <div>
+              <label className="label">Diastolic BP (mmHg)</label>
+              <input type="number" className="input input-bordered w-full" value={dbp} onChange={e=>setDbp(e.target.value)} />
+            </div>
 
-        <label>MAP (mmHg)<Norm text={NORMAL.MAP} />
-          <input type="number" value={map} readOnly />
-        </label>
+            <div>
+              <label className="label">MAP (auto)</label>
+              <input readOnly className="input input-bordered w-full bg-gray-100" value={map} />
+            </div>
 
-        <label>RR (/min)<Norm text={NORMAL.RR} />
-          <input type="number" value={rr} onChange={e=>setRr(e.target.value)} />
-        </label>
+            <div>
+              <label className="label">Respiratory Rate (/min)</label>
+              <input type="number" className="input input-bordered w-full" value={rr} onChange={e=>setRr(e.target.value)} />
+            </div>
 
-        <label>Temp (°F)<Norm text={NORMAL.TEMP} />
-          <input type="number" step="0.1" value={tempF} onChange={e=>setTempF(e.target.value)} />
-        </label>
+            <div>
+              <label className="label">Temperature (°F)</label>
+              <input type="number" className="input input-bordered w-full" value={tempF} onChange={e=>setTempF(e.target.value)} />
+            </div>
 
-        <label>Hypotension{' '}
-          <select value={hypotension} onChange={e=>setHypotension(e.target.value as Opt)}>
-            <option>No</option><option>Yes</option>
-          </select>
-        </label>
+            <div>
+              <label className="label">Hypotension</label>
+              <select className="select select-bordered" value={hypotension} onChange={e=>setHypotension(e.target.value as Opt)}>
+                <option>No</option><option>Yes</option>
+              </select>
+            </div>
 
-        <label>Vasopressors{' '}
-          <select value={vasopressors} onChange={e=>setVasopressors(e.target.value as Opt)}>
-            <option>No</option><option>Yes</option>
-          </select>
-        </label>
+            <div>
+              <label className="label">Vasopressors</label>
+              <select className="select select-bordered" value={vasopressors} onChange={e=>setVasopressors(e.target.value as Opt)}>
+                <option>No</option><option>Yes</option>
+              </select>
+            </div>
 
-        <label>Vasopressor note
-          <input value={vasoNote} onChange={e=>setVasoNote(e.target.value)} placeholder="name/dose if any" />
-        </label>
+            <div className="md:col-span-2">
+              <label className="label">Vasopressor Note</label>
+              <input className="input input-bordered w-full" placeholder="e.g., norepinephrine 0.1 µg/kg/min" value={vasoNote} onChange={e=>setVasoNote(e.target.value)} />
+            </div>
 
-        <label>HF severity{' '}
-          <select value={hfSeverity} onChange={e=>setHfSeverity(e.target.value as HFSeverity)}>
-            <option>None</option><option>Mild</option><option>Moderate</option><option>Severe</option>
-          </select>
-        </label>
+            <div>
+              <label className="label">Heart Failure Severity</label>
+              <select className="select select-bordered" value={hfSeverity} onChange={e=>setHfSeverity(e.target.value as HFSeverity)}>
+                <option>None</option><option>Mild</option><option>Moderate</option><option>Severe</option>
+              </select>
+            </div>
 
-        <label>Baseline support{' '}
-          <select value={support} onChange={e=>setSupport(e.target.value as Support)}>
-            <option>None</option><option>O2</option><option>NIV</option><option>Invasive ventilation</option>
-          </select>
-        </label>
-      </div>
+            <div>
+              <label className="label">Baseline Support</label>
+              <select className="select select-bordered" value={support} onChange={e=>setSupport(e.target.value as Support)}>
+                <option>None</option><option>O2</option><option>NIV</option><option>Invasive ventilation</option>
+              </select>
+            </div>
+          </div>
 
-      <div style={{ marginTop: 16 }}>
-        <button disabled={loading} onClick={save}>{loading ? 'Saving…' : 'Save'}</button>
+          {/* Save Button */}
+          <div className="card-actions justify-end mt-6">
+            <button onClick={save} disabled={loading} className={`btn btn-primary ${loading ? 'loading' : ''}`}>
+              {loading ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </div>
       </div>
     </main>
   );
