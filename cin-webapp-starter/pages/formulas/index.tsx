@@ -1,3 +1,4 @@
+// pages/formulas/index.tsx
 import { useMemo, useState } from 'react';
 
 type Sex = 'Male' | 'Female';
@@ -55,7 +56,7 @@ export default function Formulas() {
     const minTerm = Math.min(ratio, 1);
     const maxTerm = Math.max(ratio, 1);
     let e = 141 * Math.pow(minTerm, a) * Math.pow(maxTerm, -1.209) * Math.pow(0.993, A);
-    if (sex === 'Female') e *= 1.018; // per your CRF
+    if (sex === 'Female') e *= 1.018;
     return Number(e.toFixed(0));
   }, [age, scrBase, sex]);
 
@@ -75,7 +76,6 @@ export default function Formulas() {
 
   const akiByUO = useMemo(() => {
     if (isNaN(uoRate)) return '';
-    // KDIGO criterion: <0.5 mL/kg/hr for ≥6 h
     const H = num(uoHours);
     if (isNaN(H) || H <= 0) return '';
     return (uoRate < 0.5 && H >= 6) ? 'AKI-positive by urine output' : 'No AKI by urine output';
@@ -94,7 +94,7 @@ export default function Formulas() {
     return Number((((peak / base) - 1) * 100).toFixed(1));
   }, [scrBase, scrPeak]);
 
-  // CIN flags (timing window is clinical; here we only compute biochemical criteria)
+  // CIN flags (biochemical)
   const cinESUR = useMemo(() => {
     if (isNaN(dScrAbs) || isNaN(dScrPct)) return '';
     const flag = (dScrAbs >= 0.5) || (dScrPct >= 25);
@@ -103,7 +103,7 @@ export default function Formulas() {
 
   const cinKDIGO = useMemo(() => {
     if (isNaN(dScrAbs) || isNaN(dScrPct) || isNaN(uoRate)) return '';
-    const scrFlag = (dScrAbs >= 0.3) || (dScrPct >= 50); // ≥1.5× baseline ≈ ≥50% rise
+    const scrFlag = (dScrAbs >= 0.3) || (dScrPct >= 50);
     const uoFlag = uoRate < 0.5 && num(uoHours) >= 6;
     return (scrFlag || uoFlag)
       ? 'CIN/AKI by KDIGO: YES (ΔSCr ≥0.3 in 48h, or ≥1.5× in 7d, or UO <0.5 for ≥6h)'
@@ -111,65 +111,131 @@ export default function Formulas() {
   }, [dScrAbs, dScrPct, uoRate, uoHours]);
 
   return (
-    <main style={{ padding: 16, maxWidth: 900 }}>
-      <h1>Clinical Formulas (Auto-calc)</h1>
+    <main className="min-h-screen bg-base-200 p-6">
+      <div className="container mx-auto max-w-4xl">
+        <div className="card bg-base-100 shadow-md">
+          <div className="card-body">
+            <h1 className="text-2xl font-semibold mb-4">Clinical Formulas (Auto-calc)</h1>
 
-      <section style={{ border: '1px solid #ddd', padding: 12, marginTop: 12 }}>
-        <h3>Inputs</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <label>Age (years)
-            <input type="number" value={age} onChange={e=>setAge(e.target.value)} />
-          </label>
-          <label>Sex
-            <select value={sex} onChange={e=>setSex(e.target.value as Sex)}>
-              <option>Male</option>
-              <option>Female</option>
-            </select>
-          </label>
-          <label>Weight (kg)
-            <input type="number" value={weightKg} onChange={e=>setWeightKg(e.target.value)} />
-          </label>
-          <label>Height (cm)
-            <input type="number" value={heightCm} onChange={e=>setHeightCm(e.target.value)} />
-          </label>
-          <label>Baseline SCr (mg/dL)
-            <input type="number" step="0.01" value={scrBase} onChange={e=>setScrBase(e.target.value)} />
-          </label>
-          <label>Peak SCr (mg/dL)
-            <input type="number" step="0.01" value={scrPeak} onChange={e=>setScrPeak(e.target.value)} />
-          </label>
-          <label>EDV (mL)
-            <input type="number" value={edv} onChange={e=>setEdv(e.target.value)} />
-          </label>
-          <label>ESV (mL)
-            <input type="number" value={esv} onChange={e=>setEsv(e.target.value)} />
-          </label>
-          <label>Urine volume (mL)
-            <input type="number" value={urineMl} onChange={e=>setUrineMl(e.target.value)} />
-          </label>
-          <label>Urine time (hours)
-            <input type="number" value={uoHours} onChange={e=>setUoHours(e.target.value)} />
-          </label>
+            <section className="mb-4">
+              <h2 className="text-lg font-medium mb-2">Inputs</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="label-text">Age (years)</span>
+                  <input className="input input-bordered w-full" type="number" value={age} onChange={e => setAge(e.target.value)} />
+                </label>
+
+                <label className="block">
+                  <span className="label-text">Sex</span>
+                  <select className="select select-bordered w-full" value={sex} onChange={e => setSex(e.target.value as Sex)}>
+                    <option>Male</option>
+                    <option>Female</option>
+                  </select>
+                </label>
+
+                <label className="block">
+                  <span className="label-text">Weight (kg)</span>
+                  <input className="input input-bordered w-full" type="number" value={weightKg} onChange={e => setWeightKg(e.target.value)} />
+                </label>
+
+                <label className="block">
+                  <span className="label-text">Height (cm)</span>
+                  <input className="input input-bordered w-full" type="number" value={heightCm} onChange={e => setHeightCm(e.target.value)} />
+                </label>
+
+                <label className="block">
+                  <span className="label-text">Baseline SCr (mg/dL)</span>
+                  <input className="input input-bordered w-full" type="number" step="0.01" value={scrBase} onChange={e => setScrBase(e.target.value)} />
+                </label>
+
+                <label className="block">
+                  <span className="label-text">Peak SCr (mg/dL)</span>
+                  <input className="input input-bordered w-full" type="number" step="0.01" value={scrPeak} onChange={e => setScrPeak(e.target.value)} />
+                </label>
+
+                <label className="block">
+                  <span className="label-text">EDV (mL)</span>
+                  <input className="input input-bordered w-full" type="number" value={edv} onChange={e => setEdv(e.target.value)} />
+                </label>
+
+                <label className="block">
+                  <span className="label-text">ESV (mL)</span>
+                  <input className="input input-bordered w-full" type="number" value={esv} onChange={e => setEsv(e.target.value)} />
+                </label>
+
+                <label className="block">
+                  <span className="label-text">Urine volume (mL)</span>
+                  <input className="input input-bordered w-full" type="number" value={urineMl} onChange={e => setUrineMl(e.target.value)} />
+                </label>
+
+                <label className="block">
+                  <span className="label-text">Urine time (hours)</span>
+                  <input className="input input-bordered w-full" type="number" value={uoHours} onChange={e => setUoHours(e.target.value)} />
+                </label>
+              </div>
+            </section>
+
+            <section className="mb-2">
+              <h2 className="text-lg font-medium mb-2">Results</h2>
+              <div className="grid grid-cols-1 gap-2">
+                <div className="prose">
+                  <p><strong>BMI:</strong> {isNaN(bmi) ? '—' : `${bmi} (${bmiCat})`}</p>
+                  <p><strong>Cockcroft–Gault CrCl:</strong> {isNaN(crcl) ? '—' : `${crcl} mL/min`}</p>
+                  <p><strong>CKD-EPI 2009 eGFR:</strong> {isNaN(egfr) ? '—' : `${egfr} mL/min/1.73m²`}</p>
+                  <p><strong>LVEF:</strong> {isNaN(lvef) ? '—' : `${lvef}%`}</p>
+                  <p><strong>Urine output rate:</strong> {isNaN(uoRate) ? '—' : `${uoRate} mL/kg/hr`} {akiByUO && <span className="ml-2 text-sm text-gray-500">— {akiByUO}</span>}</p>
+                  <p><strong>ΔSCr (absolute):</strong> {isNaN(dScrAbs) ? '—' : `${dScrAbs} mg/dL`}</p>
+                  <p><strong>ΔSCr (percent):</strong> {isNaN(dScrPct) ? '—' : `${dScrPct}%`}</p>
+                  <p className="mt-2">{cinESUR}</p>
+                  <p>{cinKDIGO}</p>
+                </div>
+
+                <div className="flex gap-2 mt-3">
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => {
+                      // copy results summary to clipboard
+                      const out = [
+                        `BMI: ${isNaN(bmi) ? '—' : `${bmi} (${bmiCat})`}`,
+                        `CrCl (Cockcroft–Gault): ${isNaN(crcl) ? '—' : `${crcl} mL/min`}`,
+                        `eGFR (CKD-EPI): ${isNaN(egfr) ? '—' : `${egfr} mL/min/1.73m²`}`,
+                        `LVEF: ${isNaN(lvef) ? '—' : `${lvef}%`}`,
+                        `Urine output rate: ${isNaN(uoRate) ? '—' : `${uoRate} mL/kg/hr`}`,
+                        `ΔSCr (abs): ${isNaN(dScrAbs) ? '—' : `${dScrAbs} mg/dL`}`,
+                        `ΔSCr (%): ${isNaN(dScrPct) ? '—' : `${dScrPct}%`}`,
+                        `${cinESUR}`,
+                        `${cinKDIGO}`
+                      ].join('\n');
+                      navigator.clipboard?.writeText(out).then(() => {
+                        // small visual feedback
+                        (document.activeElement as HTMLElement)?.blur();
+                        alert('Results copied to clipboard');
+                      }).catch(() => alert('Copy failed'));
+                    }}
+                  >
+                    Copy results
+                  </button>
+
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => {
+                      // clear inputs
+                      setAge(''); setSex('Male'); setWeightKg(''); setHeightCm(''); setScrBase(''); setScrPeak('');
+                      setEdv(''); setEsv(''); setUrineMl(''); setUoHours('');
+                    }}
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-xs text-gray-500 mt-3">
+                Notes: ESUR window 48–72 h; KDIGO windows 48 h / 7 d. These are biochemical/urine calculations — apply clinical timing/context.
+              </p>
+            </section>
+          </div>
         </div>
-      </section>
-
-      <section style={{ border: '1px solid #ddd', padding: 12, marginTop: 12 }}>
-        <h3>Results</h3>
-        <ul>
-          <li><b>BMI:</b> {isNaN(bmi) ? '—' : `${bmi} (${bmiCat})`}</li>
-          <li><b>Cockcroft–Gault CrCl:</b> {isNaN(crcl) ? '—' : `${crcl} mL/min`}</li>
-          <li><b>CKD-EPI 2009 eGFR:</b> {isNaN(egfr) ? '—' : `${egfr} mL/min/1.73m²`}</li>
-          <li><b>LVEF:</b> {isNaN(lvef) ? '—' : `${lvef}%`}</li>
-          <li><b>Urine output rate:</b> {isNaN(uoRate) ? '—' : `${uoRate} mL/kg/hr`} {akiByUO && `— ${akiByUO}`}</li>
-          <li><b>ΔSCr (absolute):</b> {isNaN(dScrAbs) ? '—' : `${dScrAbs} mg/dL`}</li>
-          <li><b>ΔSCr (percent):</b> {isNaN(dScrPct) ? '—' : `${dScrPct}%`}</li>
-          <li>{cinESUR}</li>
-          <li>{cinKDIGO}</li>
-        </ul>
-        <p style={{fontSize:12,opacity:0.7}}>
-          Notes: ESUR window 48–72 h; KDIGO windows 48 h / 7 d; here we compute biochemistry and urine criteria—apply clinical timing as appropriate.
-        </p>
-      </section>
+      </div>
     </main>
   );
 }
