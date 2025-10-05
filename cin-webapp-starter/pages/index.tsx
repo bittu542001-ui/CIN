@@ -63,9 +63,7 @@ export default function Home() {
           <Link href="/patients" className="block bg-gray-100 text-gray-800 text-center py-2 rounded border hover:bg-gray-200">
             👀 View Patients
           </Link>
-          <Link href="/export" className="block bg-gray-100 text-center rounded-lg py-3 hover:bg-blue-100 transition">
-  📤 Export Data
-</Link>
+          
 
           {/* Sign out button */}
           <button
