@@ -1,3 +1,4 @@
+// pages/procedures/new.tsx
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useRouter } from 'next/router';
@@ -58,10 +59,11 @@ export default function ProcedureNew() {
   const [complications, setComplications] = useState('');
 
   const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
-    // Load encounters with patient initials
+    // Load encounters with patient initials and admission date
     supabase
       .from('encounters')
       .select('id, admission_date, patients(initials)')
@@ -75,6 +77,7 @@ export default function ProcedureNew() {
   const save = async () => {
     setMsg(null);
     if (!encounterId) { setMsg('Pick encounter'); return; }
+    setBusy(true);
 
     const { error } = await supabase.from('procedures').insert({
       encounter_id: encounterId,
@@ -94,87 +97,128 @@ export default function ProcedureNew() {
       complications: complications || null
     });
 
+    setBusy(false);
     if (error) setMsg(error.message);
     else { setMsg('Saved'); router.push('/'); }
   };
 
   return (
-    <main>
-      <h1>Add Procedure</h1>
-      <div style={{ display: 'grid', gap: 8, maxWidth: 640 }}>
-        <label>Encounter
-          <select value={encounterId} onChange={e => setEncounterId(e.target.value)}>
-            <option value="">-- Select --</option>
-            {encounters.map((e: any) => (
-              <option key={e.id} value={e.id}>
-                {e.patients?.initials || 'NoInit'} — {e.admission_date || 'no date'}
-              </option>
-            ))}
-          </select>
-        </label>
+    <main className="min-h-screen bg-base-200 p-6">
+      <div className="container mx-auto max-w-3xl">
+        <div className="card bg-base-100 shadow-md">
+          <div className="card-body">
+            <h1 className="text-2xl font-semibold mb-4">Add Procedure</h1>
 
-        <label>Procedure Type
-          <select value={ptype} onChange={e => setPtype(e.target.value)}>
-            {procTypes.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
+            <div className="form-control mb-4">
+              <label className="label"><span className="label-text">Encounter</span></label>
+              <select
+                className="select select-bordered"
+                value={encounterId}
+                onChange={e => setEncounterId(e.target.value)}
+              >
+                <option value="">-- Select --</option>
+                {encounters.map((e: any) => (
+                  <option key={e.id} value={e.id}>
+                    {`${e.patients?.initials ?? 'NoInit'} — ${e.admission_date ? new Date(e.admission_date).toISOString().slice(0,10) : 'no date'}`}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <label>Indication
-          <select value={ind} onChange={e => setInd(e.target.value)}>
-            {indications.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="label"><span className="label-text">Procedure Type</span></label>
+                <select className="select select-bordered" value={ptype} onChange={e => setPtype(e.target.value)}>
+                  {procTypes.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
 
-        <label>Access Site
-          <select value={access} onChange={e => setAccess(e.target.value)}>
-            {accessSites.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
+              <div>
+                <label className="label"><span className="label-text">Indication</span></label>
+                <select className="select select-bordered" value={ind} onChange={e => setInd(e.target.value)}>
+                  {indications.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
 
-        <label>Number of Stents <input type="number" value={numStents} onChange={e => setNumStents(e.target.value)} /></label>
-        <label>Stent Type <input placeholder="DES/BMS/etc." value={stentType} onChange={e => setStentType(e.target.value)} /></label>
-        <label>Vessels Treated <input type="number" value={vessels} onChange={e => setVessels(e.target.value)} /></label>
+              <div>
+                <label className="label"><span className="label-text">Access Site</span></label>
+                <select className="select select-bordered" value={access} onChange={e => setAccess(e.target.value)}>
+                  {accessSites.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
 
-        <label>Lesion Complexity
-          <select value={lesion} onChange={e => setLesion(e.target.value)}>
-            {lesionClass.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
+              <div>
+                <label className="label"><span className="label-text">Number of Stents</span></label>
+                <input className="input input-bordered" type="number" value={numStents} onChange={e => setNumStents(e.target.value)} placeholder="e.g. 1" />
+              </div>
 
-        <label>Contrast Type
-          <select value={cType} onChange={e => setCType(e.target.value)}>
-            {contrastType.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
+              <div>
+                <label className="label"><span className="label-text">Stent Type</span></label>
+                <input className="input input-bordered" placeholder="DES / BMS / ..." value={stentType} onChange={e => setStentType(e.target.value)} />
+              </div>
 
-        <label>Contrast Volume (mL) <input type="number" value={cVol} onChange={e => setCVol(e.target.value)} /></label>
+              <div>
+                <label className="label"><span className="label-text">Vessels Treated</span></label>
+                <input className="input input-bordered" type="number" value={vessels} onChange={e => setVessels(e.target.value)} placeholder="number" />
+              </div>
 
-        <label>Intra-procedural Instability
-          <input placeholder="e.g., hypotension/no-reflow" value={instability} onChange={e => setInstability(e.target.value)} />
-        </label>
+              <div>
+                <label className="label"><span className="label-text">Lesion Complexity</span></label>
+                <select className="select select-bordered" value={lesion} onChange={e => setLesion(e.target.value)}>
+                  {lesionClass.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
 
-        <label>IABP Used
-          <select value={iabp} onChange={e => setIabp(e.target.value)}>
-            {yesno.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
+              <div>
+                <label className="label"><span className="label-text">Contrast Type</span></label>
+                <select className="select select-bordered" value={cType} onChange={e => setCType(e.target.value)}>
+                  {contrastType.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
 
-        <label>Nephrotoxic Drugs During PCI
-          <select value={nephroDuring} onChange={e => setNephroDuring(e.target.value)}>
-            {yesno.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
+              <div>
+                <label className="label"><span className="label-text">Contrast Volume (mL)</span></label>
+                <input className="input input-bordered" type="number" value={cVol} onChange={e => setCVol(e.target.value)} placeholder="e.g. 100" />
+              </div>
 
-        <label>Nephrotoxic Drugs Note
-          <input placeholder="name/dose if any" value={nephroNote} onChange={e => setNephroNote(e.target.value)} />
-        </label>
+              <div className="md:col-span-2">
+                <label className="label"><span className="label-text">Intra-procedural Instability</span></label>
+                <input className="input input-bordered w-full" placeholder="e.g., hypotension/no-reflow" value={instability} onChange={e => setInstability(e.target.value)} />
+              </div>
 
-        <label>Complications
-          <input placeholder="bleeding, perforation, no-reflow..." value={complications} onChange={e => setComplications(e.target.value)} />
-        </label>
+              <div>
+                <label className="label"><span className="label-text">IABP Used</span></label>
+                <select className="select select-bordered" value={iabp} onChange={e => setIabp(e.target.value)}>
+                  {yesno.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
 
-        <button onClick={save}>Save</button>
-        {msg && <p style={{ color: msg === 'Saved' ? 'green' : 'red' }}>{msg}</p>}
+              <div>
+                <label className="label"><span className="label-text">Nephrotoxic Drugs During PCI</span></label>
+                <select className="select select-bordered" value={nephroDuring} onChange={e => setNephroDuring(e.target.value)}>
+                  {yesno.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label className="label"><span className="label-text">Nephrotoxic Drugs Note</span></label>
+                <input className="input input-bordered" placeholder="name/dose if any" value={nephroNote} onChange={e => setNephroNote(e.target.value)} />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="label"><span className="label-text">Complications</span></label>
+                <input className="input input-bordered w-full" placeholder="bleeding, perforation, no-reflow..." value={complications} onChange={e => setComplications(e.target.value)} />
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center justify-end gap-3">
+              <button className="btn btn-ghost" onClick={() => router.back()}>Cancel</button>
+              <button className={`btn btn-primary ${busy ? 'loading' : ''}`} onClick={save} disabled={busy}>Save</button>
+            </div>
+
+            {msg && <div className={`mt-3 ${msg === 'Saved' ? 'text-green-600' : 'text-red-600'}`}>{msg}</div>}
+          </div>
+        </div>
       </div>
     </main>
   );
