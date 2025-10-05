@@ -1,4 +1,4 @@
-// pages/scores/index.tsx
+// pages/scores/new.tsx
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import { supabase } from '../../lib/supabase';
@@ -224,7 +224,7 @@ export default function Scores() {
                   <select className="select select-bordered w-full" value={mChf} onChange={e => setMChf(e.target.value)}>{YESNO.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
                 </div>
                 <div>
-                  <label className="label"><span className="label-text">Age >75</span></label>
+                  <label className="label"><span className="label-text">Age &gt;75</span></label>
                   <select className="select select-bordered w-full" value={mAge75} onChange={e => setMAge75(e.target.value)}>{YESNO.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
                 </div>
 
@@ -303,7 +303,7 @@ export default function Scores() {
                   <select className="select select-bordered w-full" value={m2HbLt11} onChange={e => setM2HbLt11(e.target.value)}>{YESNO.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
                 </div>
                 <div>
-                  <label className="label"><span className="label-text">Basal glucose ≥150</span></label>
+                  <label className="label"><span className="label-text">Basal glucose &ge;150</span></label>
                   <select className="select select-bordered w-full" value={m2BasalG150} onChange={e => setM2BasalG150(e.target.value)}>{YESNO.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
                 </div>
 
