@@ -1,3 +1,4 @@
+// pages/outcomes/new.tsx
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 
@@ -7,6 +8,7 @@ export default function NewOutcome() {
   const [encounters, setEncounters] = useState<any[]>([]);
   const [encounterId, setEncounterId] = useState('');
   const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   // fields
   const [cinESUR, setCinESUR] = useState<YesNo>('No');
@@ -17,19 +19,21 @@ export default function NewOutcome() {
   const [scrPeakDate, setScrPeakDate] = useState('');
   const [notes, setNotes] = useState('');
 
-  // load all encounters for the logged-in user’s patients (most people use just the latest)
+  // load all encounters
   useEffect(() => {
     (async () => {
       setLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { setLoading(false); return; }
-
-      // pull all encounters; if you want to filter by patient first, do that on a patient page
-      const { data, error } = await supabase.from('encounters').select('*').order('created_at', { ascending: false });
-      if (error) alert(error.message);
-      setEncounters(data ?? []);
-      if ((data ?? []).length > 0) setEncounterId((data as any[])[0].id);
+      const { data, error } = await supabase
+        .from('encounters')
+        .select('id, admission_date, created_at, patients(initials)')
+        .order('created_at', { ascending: false });
       setLoading(false);
+      if (error) {
+        console.error(error);
+        return;
+      }
+      setEncounters(data ?? []);
+      if ((data ?? []).length > 0) setEncounterId(String((data as any[])[0].id));
     })();
   }, []);
 
@@ -37,6 +41,7 @@ export default function NewOutcome() {
 
   const save = async () => {
     if (!encounterId) { alert('Pick an encounter'); return; }
+    setBusy(true);
     const payload = {
       encounter_id: encounterId,
       cin_esur_flag: cinESUR === 'Yes',
@@ -48,62 +53,90 @@ export default function NewOutcome() {
       notes: notes || null,
     };
     const { error } = await supabase.from('outcomes').upsert(payload, { onConflict: 'encounter_id' });
-    if (error) alert(error.message); else alert('Saved');
+    setBusy(false);
+    if (error) alert(error.message);
+    else alert('Saved');
   };
 
   return (
-    <main style={{ padding: 20, maxWidth: 800 }}>
-      <h1>Add Outcomes</h1>
-      {loading && <p>Loading…</p>}
+    <main className="min-h-screen bg-base-200 p-6">
+      <div className="container mx-auto max-w-2xl">
+        <div className="card bg-base-100 shadow-md">
+          <div className="card-body">
+            <h1 className="text-2xl font-semibold mb-4">Add Outcomes</h1>
 
-      <label>Encounter{' '}
-        <select value={encounterId} onChange={e => setEncounterId(e.target.value)}>
-          {encounters.map(e => <option key={e.id} value={e.id}>{e.id}</option>)}
-        </select>
-      </label>
+            {loading ? (
+              <div className="mb-4">Loading encounters…</div>
+            ) : (
+              <div className="form-control mb-4">
+                <label className="label"><span className="label-text">Encounter</span></label>
+                <select
+                  className="select select-bordered"
+                  value={encounterId}
+                  onChange={e => setEncounterId(e.target.value)}
+                >
+                  <option value="">-- Select encounter --</option>
+                  {encounters.map(e => (
+                    <option key={e.id} value={e.id}>
+                      {`${e.patients?.initials ?? 'NoInit'} — ${e.admission_date ? new Date(e.admission_date).toISOString().slice(0,10) : (e.created_at ? new Date(e.created_at).toISOString().slice(0,10) : e.id)}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
-      <div style={{ height: 12 }} />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="label"><span className="label-text">CIN (ESUR)</span></label>
+                <select className="select select-bordered" value={cinESUR} onChange={e => setCinESUR(e.target.value as YesNo)}>
+                  <option>No</option><option>Yes</option>
+                </select>
+              </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <label>CIN (ESUR)
-          <select value={cinESUR} onChange={e => setCinESUR(e.target.value as YesNo)}>
-            <option>No</option><option>Yes</option>
-          </select>
-        </label>
+              <div>
+                <label className="label"><span className="label-text">CIN (KDIGO)</span></label>
+                <select className="select select-bordered" value={cinKDIGO} onChange={e => setCinKDIGO(e.target.value as YesNo)}>
+                  <option>No</option><option>Yes</option>
+                </select>
+              </div>
 
-        <label>CIN (KDIGO)
-          <select value={cinKDIGO} onChange={e => setCinKDIGO(e.target.value as YesNo)}>
-            <option>No</option><option>Yes</option>
-          </select>
-        </label>
+              <div>
+                <label className="label"><span className="label-text">Dialysis</span></label>
+                <select className="select select-bordered" value={dialysis} onChange={e => setDialysis(e.target.value as YesNo)}>
+                  <option>No</option><option>Yes</option>
+                </select>
+              </div>
 
-        <label>Dialysis
-          <select value={dialysis} onChange={e => setDialysis(e.target.value as YesNo)}>
-            <option>No</option><option>Yes</option>
-          </select>
-        </label>
+              <div>
+                <label className="label"><span className="label-text">Death</span></label>
+                <select className="select select-bordered" value={death} onChange={e => setDeath(e.target.value as YesNo)}>
+                  <option>No</option><option>Yes</option>
+                </select>
+              </div>
 
-        <label>Death
-          <select value={death} onChange={e => setDeath(e.target.value as YesNo)}>
-            <option>No</option><option>Yes</option>
-          </select>
-        </label>
+              <div>
+                <label className="label"><span className="label-text">Peak SCr (mg/dL)</span></label>
+                <input className="input input-bordered w-full" type="number" step="0.01" value={scrPeak} onChange={e => setScrPeak(e.target.value)} />
+              </div>
 
-        <label>Peak SCr (mg/dL)
-          <input type="number" step="0.01" value={scrPeak} onChange={e => setScrPeak(e.target.value)} />
-        </label>
+              <div>
+                <label className="label"><span className="label-text">Peak SCr date</span></label>
+                <input className="input input-bordered w-full" type="date" value={scrPeakDate} onChange={e => setScrPeakDate(e.target.value)} />
+              </div>
 
-        <label>Peak SCr date
-          <input type="date" value={scrPeakDate} onChange={e => setScrPeakDate(e.target.value)} />
-        </label>
+              <div className="md:col-span-2">
+                <label className="label"><span className="label-text">Notes</span></label>
+                <input className="input input-bordered w-full" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional" />
+              </div>
+            </div>
 
-        <label style={{ gridColumn: '1 / span 2' }}>Notes
-          <input value={notes} onChange={e => setNotes(e.target.value)} placeholder="optional" />
-        </label>
+            <div className="mt-4 flex items-center justify-end gap-3">
+              <button className="btn btn-ghost" onClick={() => { setEncounterId(''); }}>Clear</button>
+              <button className={`btn btn-primary ${busy ? 'loading' : ''}`} onClick={save} disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
+            </div>
+          </div>
+        </div>
       </div>
-
-      <div style={{ height: 12 }} />
-      <button onClick={save}>Save</button>
     </main>
   );
 }
