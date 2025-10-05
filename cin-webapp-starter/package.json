@@ -13,6 +13,11 @@
     "react-dom": "18.2.0",
     "@supabase/supabase-js": "2.45.3",
     "papaparse": "5.4.1"
+    "tailwindcss": "^3.4.10",
+"postcss": "^8.4.31",
+"autoprefixer": "^10.4.20",
+"daisyui": "^4.12.10"
+
   },
   "devDependencies": {
     "typescript": "5.4.5",
