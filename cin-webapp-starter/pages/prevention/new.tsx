@@ -1,9 +1,10 @@
+// pages/prevention/new.tsx
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useRouter } from 'next/router';
 
 type Opt = { value: string; label: string };
-const yesno: Opt[] = [{value:'No',label:'No'},{value:'Yes',label:'Yes'}];
+const yesno: Opt[] = [{ value: 'No', label: 'No' }, { value: 'Yes', label: 'Yes' }];
 
 export default function PreventionNew() {
   const [encounters, setEncounters] = useState<any[]>([]);
@@ -39,19 +40,24 @@ export default function PreventionNew() {
   const [contrastMin, setContrastMin] = useState('');
   const [withheld, setWithheld] = useState('');
 
-  const [msg, setMsg] = useState<string|null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
     supabase.from('encounters')
-      .select('id, admission_date, patients(initials)')
+      .select('id, admission_date, created_at, patients(initials)')
       .order('admission_date', { ascending: false })
-      .then(({ data, error }) => { if (error) setMsg(error.message); else setEncounters(data||[]); });
+      .then(({ data, error }) => {
+        if (error) setMsg(error.message);
+        else setEncounters(data || []);
+      });
   }, []);
 
   const save = async () => {
     setMsg(null);
     if (!encounterId) { setMsg('Pick encounter'); return; }
+    setBusy(true);
 
     const { error } = await supabase.from('prevention_measures').insert({
       encounter_id: encounterId,
@@ -82,83 +88,159 @@ export default function PreventionNew() {
       withheld_nephrotoxics: withheld || null
     });
 
-    if (error) setMsg(error.message); else { setMsg('Saved'); router.push('/'); }
+    setBusy(false);
+    if (error) setMsg(error.message);
+    else { setMsg('Saved'); router.push('/'); }
   };
 
   return (
-    <main>
-      <h1>Add Prevention</h1>
-      <div style={{ display:'grid', gap:8, maxWidth:680 }}>
-        <label>Encounter
-          <select value={encounterId} onChange={e=>setEncounterId(e.target.value)}>
-            <option value="">-- Select --</option>
-            {encounters.map((e:any)=>(
-              <option key={e.id} value={e.id}>
-                {e.patients?.initials || 'NoInit'} — {e.admission_date || 'no date'}
-              </option>
-            ))}
-          </select>
-        </label>
+    <main className="min-h-screen bg-base-200 p-6">
+      <div className="container mx-auto max-w-3xl">
+        <div className="card bg-base-100 shadow-md">
+          <div className="card-body">
+            <h1 className="text-2xl font-semibold mb-3">Add Prevention Measures</h1>
 
-        <h3>Hydration</h3>
-        <label>Protocol
-          <select value={protocol} onChange={e=>setProtocol(e.target.value)}>
-            <option>Normal saline</option>
-            <option>NaHCO3</option>
-            <option>None</option>
-            <option>Other</option>
-          </select>
-        </label>
-        <label>Timing
-          <select value={timing} onChange={e=>setTiming(e.target.value)}>
-            <option>Pre</option>
-            <option>Pre+Post</option>
-            <option>Post</option>
-          </select>
-        </label>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:8 }}>
-          <label>Rate (mL/h) <input type="number" value={rate} onChange={e=>setRate(e.target.value)} /></label>
-          <label>Duration (h) <input type="number" value={duration} onChange={e=>setDuration(e.target.value)} /></label>
-          <label>Total (mL) <input type="number" value={total} onChange={e=>setTotal(e.target.value)} /></label>
+            <div className="form-control mb-4">
+              <label className="label"><span className="label-text">Encounter</span></label>
+              <select
+                className="select select-bordered"
+                value={encounterId}
+                onChange={e => setEncounterId(e.target.value)}
+              >
+                <option value="">-- Select --</option>
+                {encounters.map((e: any) => (
+                  <option key={e.id} value={e.id}>
+                    {`${e.patients?.initials ?? 'NoInit'} — ${e.admission_date ? new Date(e.admission_date).toISOString().slice(0,10) : (e.created_at ? new Date(e.created_at).toISOString().slice(0,10) : e.id)}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <h3 className="text-lg font-medium mt-2">Hydration</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="label"><span className="label-text">Protocol</span></label>
+                <select className="select select-bordered" value={protocol} onChange={e => setProtocol(e.target.value)}>
+                  <option>Normal saline</option>
+                  <option>NaHCO3</option>
+                  <option>None</option>
+                  <option>Other</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="label"><span className="label-text">Timing</span></label>
+                <select className="select select-bordered" value={timing} onChange={e => setTiming(e.target.value)}>
+                  <option>Pre</option>
+                  <option>Pre+Post</option>
+                  <option>Post</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="label"><span className="label-text">Rate (mL/h)</span></label>
+                <input className="input input-bordered" type="number" value={rate} onChange={e => setRate(e.target.value)} placeholder="e.g. 100" />
+              </div>
+
+              <div>
+                <label className="label"><span className="label-text">Duration (h)</span></label>
+                <input className="input input-bordered" type="number" value={duration} onChange={e => setDuration(e.target.value)} placeholder="e.g. 12" />
+              </div>
+
+              <div>
+                <label className="label"><span className="label-text">Total (mL)</span></label>
+                <input className="input input-bordered" type="number" value={total} onChange={e => setTotal(e.target.value)} placeholder="e.g. 1200" />
+              </div>
+            </div>
+
+            <h3 className="text-lg font-medium mt-4">Diuretics</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="label"><span className="label-text">Used</span></label>
+                <select className="select select-bordered" value={diuretics} onChange={e => setDiuretics(e.target.value)}>
+                  {yesno.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="label"><span className="label-text">Note</span></label>
+                <input className="input input-bordered" placeholder="name/dose if any" value={diureticsNote} onChange={e => setDiureticsNote(e.target.value)} />
+              </div>
+            </div>
+
+            <h3 className="text-lg font-medium mt-4">N-acetylcysteine (NAC)</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="label"><span className="label-text">Used</span></label>
+                <select className="select select-bordered" value={nac} onChange={e => setNac(e.target.value)}>
+                  {yesno.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="label"><span className="label-text">Dose (mg)</span></label>
+                <input className="input input-bordered" value={nacDose} onChange={e => setNacDose(e.target.value)} placeholder="e.g. 600" />
+              </div>
+              <div>
+                <label className="label"><span className="label-text">Route</span></label>
+                <input className="input input-bordered" value={nacRoute} onChange={e => setNacRoute(e.target.value)} placeholder="IV / PO" />
+              </div>
+            </div>
+
+            <h3 className="text-lg font-medium mt-4">Statins</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="label"><span className="label-text">Pre high dose?</span></label>
+                <select className="select select-bordered" value={statinHigh} onChange={e => setStatinHigh(e.target.value)}>
+                  {yesno.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="label"><span className="label-text">Name</span></label>
+                <input className="input input-bordered" value={statinName} onChange={e => setStatinName(e.target.value)} placeholder="e.g. Atorvastatin" />
+              </div>
+              <div>
+                <label className="label"><span className="label-text">Dose (mg)</span></label>
+                <input className="input input-bordered" value={statinDose} onChange={e => setStatinDose(e.target.value)} placeholder="e.g. 40" />
+              </div>
+            </div>
+
+            <h3 className="text-lg font-medium mt-4">Vitamins / Others</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="label"><span className="label-text">Vitamin C used?</span></label>
+                <select className="select select-bordered" value={vitC} onChange={e => setVitC(e.target.value)}>
+                  {yesno.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="label"><span className="label-text">Vitamin C dose</span></label>
+                <input className="input input-bordered" value={vitCDose} onChange={e => setVitCDose(e.target.value)} placeholder="mg" />
+              </div>
+              <div>
+                <label className="label"><span className="label-text">Theophylline / Other</span></label>
+                <input className="input input-bordered" value={theo} onChange={e => setTheo(e.target.value)} placeholder="specify if used" />
+              </div>
+            </div>
+
+            <h3 className="text-lg font-medium mt-4">Strategies</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="label"><span className="label-text">Contrast minimization strategies</span></label>
+                <input className="input input-bordered" value={contrastMin} onChange={e => setContrastMin(e.target.value)} placeholder="e.g., low volume, iso-osmolar" />
+              </div>
+              <div>
+                <label className="label"><span className="label-text">Withheld nephrotoxic meds</span></label>
+                <input className="input input-bordered" value={withheld} onChange={e => setWithheld(e.target.value)} placeholder="e.g., NSAIDs, metformin" />
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center justify-end gap-3">
+              <button className="btn btn-ghost" onClick={() => router.back()}>Cancel</button>
+              <button className={`btn btn-primary ${busy ? 'loading' : ''}`} onClick={save} disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
+            </div>
+
+            {msg && <div className={`mt-3 ${msg === 'Saved' ? 'text-green-600' : 'text-red-600'}`}>{msg}</div>}
+          </div>
         </div>
-
-        <h3>Diuretics</h3>
-        <label>Used
-          <select value={diuretics} onChange={e=>setDiuretics(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-        </label>
-        <label>Note <input placeholder="name/dose if any" value={diureticsNote} onChange={e=>setDiureticsNote(e.target.value)} /></label>
-
-        <h3>N-acetylcysteine (NAC)</h3>
-        <label>Used
-          <select value={nac} onChange={e=>setNac(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-        </label>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
-          <label>Dose (mg) <input value={nacDose} onChange={e=>setNacDose(e.target.value)} /></label>
-          <label>Route <input value={nacRoute} onChange={e=>setNacRoute(e.target.value)} /></label>
-        </div>
-
-        <h3>Statins</h3>
-        <label>Pre high dose?
-          <select value={statinHigh} onChange={e=>setStatinHigh(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-        </label>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
-          <label>Name <input value={statinName} onChange={e=>setStatinName(e.target.value)} /></label>
-          <label>Dose (mg) <input value={statinDose} onChange={e=>setStatinDose(e.target.value)} /></label>
-        </div>
-
-        <h3>Vitamins / Others</h3>
-        <label>Vitamin C used?
-          <select value={vitC} onChange={e=>setVitC(e.target.value)}>{yesno.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
-        </label>
-        <label>Vitamin C dose <input value={vitCDose} onChange={e=>setVitCDose(e.target.value)} /></label>
-        <label>Theophylline / Other <input placeholder="specify if used" value={theo} onChange={e=>setTheo(e.target.value)} /></label>
-
-        <h3>Strategies</h3>
-        <label>Contrast minimization strategies <input placeholder="e.g., low volume, iso-osmolar" value={contrastMin} onChange={e=>setContrastMin(e.target.value)} /></label>
-        <label>Withheld nephrotoxic meds <input placeholder="e.g., NSAIDs, metformin" value={withheld} onChange={e=>setWithheld(e.target.value)} /></label>
-
-        <button onClick={save}>Save</button>
-        {msg && <p style={{ color: msg==='Saved' ? 'green' : 'red' }}>{msg}</p>}
       </div>
     </main>
   );
