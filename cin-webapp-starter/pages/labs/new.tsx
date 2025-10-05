@@ -1,12 +1,12 @@
+// pages/labs/new.tsx
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 
 type Opt = 'Normal' | 'Oliguria' | 'Anuria';
-
 type Sex = 'M' | 'F' | 'Other' | null;
 
 function Norm({ text }: { text: string }) {
-  return <small style={{ color: '#666', marginLeft: 8 }}>Norm {text}</small>;
+  return <small className="text-sm text-gray-400 ml-2">Norm {text}</small>;
 }
 
 export default function LabsNew() {
@@ -20,7 +20,7 @@ export default function LabsNew() {
   const [dbp, setDbp] = useState('');      // mmHg
   const [hr, setHr] = useState('');        // /min
   const [rr, setRr] = useState('');        // /min
-  const [tempC, setTempC] = useState('');  // °C (keep your units as in DB)
+  const [tempC, setTempC] = useState('');  // °C
   const [spo2, setSpo2] = useState('');    // %
 
   // -------- renal & electrolytes
@@ -53,6 +53,8 @@ export default function LabsNew() {
   const [scr48, setScr48] = useState('');
   const [scr72, setScr72] = useState('');
 
+  const [busy, setBusy] = useState(false);
+
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
 
   // ---------------- Load encounters (latest first)
@@ -60,11 +62,14 @@ export default function LabsNew() {
     (async () => {
       const { data, error } = await supabase
         .from('encounters')
-        .select('*')
+        .select('id, admission_date, created_at, patient_id, patients(initials)')
         .order('created_at', { ascending: false });
-      if (error) { alert(error.message); return; }
+      if (error) {
+        console.error(error);
+        return;
+      }
       setEncounters(data ?? []);
-      if ((data ?? []).length > 0) setEncounterId((data as any[])[0].id);
+      if ((data ?? []).length > 0) setEncounterId(String((data as any[])[0].id));
     })();
   }, []);
 
@@ -77,7 +82,7 @@ export default function LabsNew() {
         .select('patient_id')
         .eq('id', encounterId)
         .maybeSingle();
-      if (e1) { alert(e1.message); return; }
+      if (e1) { console.error(e1); setPatient(null); return; }
       if (!enc) { setPatient(null); return; }
 
       const { data: pat, error: e2 } = await supabase
@@ -86,7 +91,7 @@ export default function LabsNew() {
         .eq('id', (enc as any).patient_id)
         .maybeSingle();
 
-      if (e2) { alert(e2.message); return; }
+      if (e2) { console.error(e2); setPatient(null); return; }
       setPatient(pat ?? null);
     })();
   }, [encounterId]);
@@ -100,14 +105,11 @@ export default function LabsNew() {
     const male = sex === 'M';
     const female = sex === 'F';
 
-    // Vitals (adults). If pediatric, show a broad reminder.
     const HR = adult ? '60–100 /min' : 'age-dependent';
     const RR = adult ? '12–20 /min' : 'age-dependent';
 
-    // Temperature (°C)
     const TEMP = '36.1–37.2 °C';
 
-    // Hb / Hct depend on sex (adult)
     const HB = adult
       ? male ? '13.5–17.5 g/dL' : female ? '12.0–16.0 g/dL' : '12.0–17.5 g/dL'
       : '11–16 g/dL (age-dependent)';
@@ -116,7 +118,6 @@ export default function LabsNew() {
       ? male ? '41–53 %' : female ? '36–46 %' : '36–53 %'
       : '33–45 % (age-dependent)';
 
-    // SCr: wide adult reference note
     const SCr = adult
       ? female ? '≈0.5–1.1 mg/dL' : male ? '≈0.7–1.3 mg/dL' : '≈0.6–1.3 mg/dL'
       : '≈0.3–1.0 mg/dL (age-dependent)';
@@ -158,6 +159,7 @@ export default function LabsNew() {
   const save = async () => {
     if (!encounterId) { alert('Pick an encounter'); return; }
 
+    setBusy(true);
     const payload = {
       encounter_id: encounterId,
 
@@ -201,155 +203,202 @@ export default function LabsNew() {
       .from('labs')
       .upsert(payload, { onConflict: 'encounter_id' });
 
+    setBusy(false);
     if (error) alert(error.message);
     else alert('Saved');
   };
 
   return (
-    <main style={{ padding: 20, maxWidth: 1000 }}>
-      <h1>Add Labs (Full)</h1>
+    <main className="min-h-screen bg-base-200 p-6">
+      <div className="container mx-auto max-w-5xl">
+        <div className="card bg-base-100 shadow-lg">
+          <div className="card-body">
+            <h1 className="text-2xl font-semibold mb-4">Add Labs (Full)</h1>
 
-      {/* Encounter picker */}
-      <label>
-        Encounter{' '}
-        <select value={encounterId} onChange={e => setEncounterId(e.target.value)}>
-          {encounters.map(e => (
-            <option key={e.id} value={e.id}>
-              {e.id}
-            </option>
-          ))}
-        </select>
-      </label>
+            {/* Encounter picker */}
+            <div className="form-control mb-4">
+              <label className="label"><span className="label-text">Encounter</span></label>
+              <select className="select select-bordered" value={encounterId} onChange={e => setEncounterId(e.target.value)}>
+                <option value="">-- Select encounter --</option>
+                {encounters.map(e => (
+                  <option key={e.id} value={e.id}>
+                    {`${e.patients?.initials ?? 'NoInit'} — ${e.admission_date ? new Date(e.admission_date).toISOString().slice(0,10) : (e.created_at ? new Date(e.created_at).toISOString().slice(0,10) : e.id)}`}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-      <div style={{ height: 16 }} />
+            {/* Vitals */}
+            <h3 className="text-lg font-medium mt-2">Vitals</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="block">
+                <span className="label-text">SBP (mmHg) <Norm text={norms.SBP} /></span>
+                <input className="input input-bordered w-full" type="number" value={sbp} onChange={e => setSbp(e.target.value)} />
+              </label>
+              <label className="block">
+                <span className="label-text">DBP (mmHg) <Norm text={norms.DBP} /></span>
+                <input className="input input-bordered w-full" type="number" value={dbp} onChange={e => setDbp(e.target.value)} />
+              </label>
 
-      {/* Vitals */}
-      <h3>Vitals</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <label>SBP (mmHg) <Norm text={norms.SBP} />
-          <input type="number" value={sbp} onChange={e => setSbp(e.target.value)} />
-        </label>
-        <label>DBP (mmHg) <Norm text={norms.DBP} />
-          <input type="number" value={dbp} onChange={e => setDbp(e.target.value)} />
-        </label>
+              <label className="block">
+                <span className="label-text">HR (/min) <Norm text={norms.HR} /></span>
+                <input className="input input-bordered w-full" type="number" value={hr} onChange={e => setHr(e.target.value)} />
+              </label>
+              <label className="block">
+                <span className="label-text">RR (/min) <Norm text={norms.RR} /></span>
+                <input className="input input-bordered w-full" type="number" value={rr} onChange={e => setRr(e.target.value)} />
+              </label>
 
-        <label>HR (/min) <Norm text={norms.HR} />
-          <input type="number" value={hr} onChange={e => setHr(e.target.value)} />
-        </label>
-        <label>RR (/min) <Norm text={norms.RR} />
-          <input type="number" value={rr} onChange={e => setRr(e.target.value)} />
-        </label>
+              <label className="block">
+                <span className="label-text">Temp (°C) <Norm text={norms.TEMP} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.1" value={tempC} onChange={e => setTempC(e.target.value)} />
+              </label>
+              <label className="block">
+                <span className="label-text">SpO₂ (%) <Norm text={norms.SpO2} /></span>
+                <input className="input input-bordered w-full" type="number" step="1" value={spo2} onChange={e => setSpo2(e.target.value)} />
+              </label>
+            </div>
 
-        <label>Temp (°C) <Norm text={norms.TEMP} />
-          <input type="number" step="0.1" value={tempC} onChange={e => setTempC(e.target.value)} />
-        </label>
-        <label>SpO₂ (%) <Norm text={norms.SpO2} />
-          <input type="number" step="1" value={spo2} onChange={e => setSpo2(e.target.value)} />
-        </label>
+            {/* Renal & electrolytes */}
+            <h3 className="text-lg font-medium mt-6">Renal &amp; Electrolytes</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="block">
+                <span className="label-text">SCr baseline (mg/dL) <Norm text={norms.SCr} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.01" value={scrBase} onChange={e => setScrBase(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">BUN (mg/dL) <Norm text={norms.BUN} /></span>
+                <input className="input input-bordered w-full" type="number" step="1" value={bun} onChange={e => setBun(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">eGFR <Norm text={norms.eGFR} /></span>
+                <input className="input input-bordered w-full" type="number" step="1" value={egfr} onChange={e => setEgfr(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">Na (mmol/L) <Norm text={norms.Na} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.1" value={na} onChange={e => setNa(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">K (mmol/L) <Norm text={norms.K} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.1" value={k} onChange={e => setK(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">Cl (mmol/L) <Norm text={norms.Cl} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.1" value={cl} onChange={e => setCl(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">HCO₃ (mmol/L) <Norm text={norms.HCO3} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.1" value={hco3} onChange={e => setHco3(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">Ca (mmol/L) <Norm text={norms.Ca} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.01" value={ca} onChange={e => setCa(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">Mg (mmol/L) <Norm text={norms.Mg} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.01" value={mg} onChange={e => setMg(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">Phosphate (mmol/L) <Norm text={norms.Phos} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.01" value={phos} onChange={e => setPhos(e.target.value)} />
+              </label>
+            </div>
+
+            {/* Hematology & others */}
+            <h3 className="text-lg font-medium mt-6">Hematology &amp; Others</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="block">
+                <span className="label-text">Hb (g/dL) <Norm text={norms.Hb} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.1" value={hb} onChange={e => setHb(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">Hct (%) <Norm text={norms.Hct} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.1" value={hct} onChange={e => setHct(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">WBC (10³/µL) <Norm text={norms.WBC} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.1" value={wbc} onChange={e => setWbc(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">Platelets (10³/µL) <Norm text={norms.Plt} /></span>
+                <input className="input input-bordered w-full" type="number" step="1" value={plt} onChange={e => setPlt(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">Albumin (g/dL) <Norm text={norms.Alb} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.1" value={albumin} onChange={e => setAlbumin(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">Glucose fasting (mg/dL) <Norm text={norms.GluF} /></span>
+                <input className="input input-bordered w-full" type="number" step="1" value={gluF} onChange={e => setGluF(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">Glucose random (mg/dL) <Norm text={norms.GluR} /></span>
+                <input className="input input-bordered w-full" type="number" step="1" value={gluR} onChange={e => setGluR(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">CRP (mg/L) <Norm text={norms.CRP} /></span>
+                <input className="input input-bordered w-full" type="number" step="0.1" value={crp} onChange={e => setCrp(e.target.value)} />
+              </label>
+            </div>
+
+            {/* Urine */}
+            <h3 className="text-lg font-medium mt-6">Urine</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="block">
+                <span className="label-text">Urine output 24h (mL) <Norm text={norms.Urine24} /></span>
+                <input className="input input-bordered w-full" type="number" step="1" value={urine24} onChange={e => setUrine24(e.target.value)} />
+              </label>
+
+              <label className="block">
+                <span className="label-text">Category</span>
+                <select className="select select-bordered w-full" value={urineCat} onChange={e => setUrineCat(e.target.value as Opt)}>
+                  <option>Normal</option>
+                  <option>Oliguria</option>
+                  <option>Anuria</option>
+                </select>
+              </label>
+            </div>
+
+            {/* Serial SCr */}
+            <h3 className="text-lg font-medium mt-6">Serial SCr</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="block">
+                <span className="label-text">SCr 24h (mg/dL)</span>
+                <input className="input input-bordered w-full" type="number" step="0.01" value={scr24} onChange={e => setScr24(e.target.value)} />
+              </label>
+              <label className="block">
+                <span className="label-text">SCr 48h (mg/dL)</span>
+                <input className="input input-bordered w-full" type="number" step="0.01" value={scr48} onChange={e => setScr48(e.target.value)} />
+              </label>
+              <label className="block md:col-span-2">
+                <span className="label-text">SCr 72h (mg/dL)</span>
+                <input className="input input-bordered w-full" type="number" step="0.01" value={scr72} onChange={e => setScr72(e.target.value)} />
+              </label>
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-3">
+              <button className="btn btn-ghost" onClick={() => { setEncounterId(''); setPatient(null); }}>Clear</button>
+              <button className={`btn btn-primary ${busy ? 'loading' : ''}`} onClick={save} disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
+            </div>
+          </div>
+        </div>
       </div>
-
-      {/* Renal & electrolytes */}
-      <h3 style={{ marginTop: 18 }}>Renal &amp; Electrolytes</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <label>SCr baseline (mg/dL) <Norm text={norms.SCr} />
-          <input type="number" step="0.01" value={scrBase} onChange={e => setScrBase(e.target.value)} />
-        </label>
-        <label>BUN (mg/dL) <Norm text={norms.BUN} />
-          <input type="number" step="1" value={bun} onChange={e => setBun(e.target.value)} />
-        </label>
-
-        <label>eGFR <Norm text={norms.eGFR} />
-          <input type="number" step="1" value={egfr} onChange={e => setEgfr(e.target.value)} />
-        </label>
-        <label>Na (mmol/L) <Norm text={norms.Na} />
-          <input type="number" step="0.1" value={na} onChange={e => setNa(e.target.value)} />
-        </label>
-
-        <label>K (mmol/L) <Norm text={norms.K} />
-          <input type="number" step="0.1" value={k} onChange={e => setK(e.target.value)} />
-        </label>
-        <label>Cl (mmol/L) <Norm text={norms.Cl} />
-          <input type="number" step="0.1" value={cl} onChange={e => setCl(e.target.value)} />
-        </label>
-
-        <label>HCO₃ (mmol/L) <Norm text={norms.HCO3} />
-          <input type="number" step="0.1" value={hco3} onChange={e => setHco3(e.target.value)} />
-        </label>
-        <label>Ca (mmol/L) <Norm text={norms.Ca} />
-          <input type="number" step="0.01" value={ca} onChange={e => setCa(e.target.value)} />
-        </label>
-
-        <label>Mg (mmol/L) <Norm text={norms.Mg} />
-          <input type="number" step="0.01" value={mg} onChange={e => setMg(e.target.value)} />
-        </label>
-        <label>Phosphate (mmol/L) <Norm text={norms.Phos} />
-          <input type="number" step="0.01" value={phos} onChange={e => setPhos(e.target.value)} />
-        </label>
-      </div>
-
-      {/* Hematology & others */}
-      <h3 style={{ marginTop: 18 }}>Hematology &amp; Others</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <label>Hb (g/dL) <Norm text={norms.Hb} />
-          <input type="number" step="0.1" value={hb} onChange={e => setHb(e.target.value)} />
-        </label>
-        <label>Hct (%) <Norm text={norms.Hct} />
-          <input type="number" step="0.1" value={hct} onChange={e => setHct(e.target.value)} />
-        </label>
-
-        <label>WBC (10³/µL) <Norm text={norms.WBC} />
-          <input type="number" step="0.1" value={wbc} onChange={e => setWbc(e.target.value)} />
-        </label>
-        <label>Platelets (10³/µL) <Norm text={norms.Plt} />
-          <input type="number" step="1" value={plt} onChange={e => setPlt(e.target.value)} />
-        </label>
-
-        <label>Albumin (g/dL) <Norm text={norms.Alb} />
-          <input type="number" step="0.1" value={albumin} onChange={e => setAlbumin(e.target.value)} />
-        </label>
-        <label>Glucose fasting (mg/dL) <Norm text={norms.GluF} />
-          <input type="number" step="1" value={gluF} onChange={e => setGluF(e.target.value)} />
-        </label>
-
-        <label>Glucose random (mg/dL) <Norm text={norms.GluR} />
-          <input type="number" step="1" value={gluR} onChange={e => setGluR(e.target.value)} />
-        </label>
-        <label>CRP (mg/L) <Norm text={norms.CRP} />
-          <input type="number" step="0.1" value={crp} onChange={e => setCrp(e.target.value)} />
-        </label>
-      </div>
-
-      {/* Urine */}
-      <h3 style={{ marginTop: 18 }}>Urine</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <label>Urine output 24h (mL) <Norm text={norms.Urine24} />
-          <input type="number" step="1" value={urine24} onChange={e => setUrine24(e.target.value)} />
-        </label>
-        <label>Category
-          <select value={urineCat} onChange={e => setUrineCat(e.target.value as Opt)}>
-            <option>Normal</option>
-            <option>Oliguria</option>
-            <option>Anuria</option>
-          </select>
-        </label>
-      </div>
-
-      {/* Serial SCr */}
-      <h3 style={{ marginTop: 18 }}>Serial SCr</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <label>SCr 24h (mg/dL)
-          <input type="number" step="0.01" value={scr24} onChange={e => setScr24(e.target.value)} />
-        </label>
-        <label>SCr 48h (mg/dL)
-          <input type="number" step="0.01" value={scr48} onChange={e => setScr48(e.target.value)} />
-        </label>
-        <label>SCr 72h (mg/dL)
-          <input type="number" step="0.01" value={scr72} onChange={e => setScr72(e.target.value)} />
-        </label>
-      </div>
-
-      <div style={{ height: 16 }} />
-      <button onClick={save}>Save</button>
     </main>
   );
 }
