@@ -1,147 +1,195 @@
-import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/router';
 import { supabase } from '../../lib/supabase';
-import { saveAs } from 'file-saver';
+import Papa from 'papaparse';
 
-export default function PatientDetail() {
+export default function PatientExportView() {
   const router = useRouter();
-  const { id } = router.query; // patient ID
-  const [loading, setLoading] = useState(true);
+  const { patientId } = router.query;
   const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
 
-  // Fetch full data for patient
   useEffect(() => {
-    if (!id) return;
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        // Fetch patient core
-        const { data: patient } = await supabase
-          .from('patients')
-          .select('*')
-          .eq('id', id)
-          .single();
+    if (!patientId) return;
+    load();
+  }, [patientId]);
 
-        // Fetch linked encounter(s)
-        const { data: encounters } = await supabase
-          .from('encounters')
-          .select('*')
-          .eq('patient_id', id);
+  const load = async () => {
+    setLoading(true);
+    setMsg(null);
 
-        if (!encounters?.length) {
-          setData({ patient, encounters: [] });
-          setLoading(false);
-          return;
-        }
+    // Fetch all related data using left joins to avoid errors if missing
+    const { data, error } = await supabase
+      .from('patients')
+      .select(`
+        id, initials, sex, age_years, height_cm, weight_kg, created_at,
+        encounters (
+          id, admission_date,
+          baseline_clinical(*),
+          history_risk(*),
+          labs(*),
+          procedures(*),
+          prevention(*),
+          outcomes(*),
+          scores(*)
+        )
+      `)
+      .eq('id', patientId)
+      .single();
 
-        const encounterIds = encounters.map((e) => e.id);
-
-        // Parallel fetch from related tables
-        const [baseline, procedures, labs, prevention, outcomes, scores] =
-          await Promise.all([
-            supabase.from('baseline_clinical').select('*').in('encounter_id', encounterIds),
-            supabase.from('procedures').select('*').in('encounter_id', encounterIds),
-            supabase.from('labs').select('*').in('encounter_id', encounterIds),
-            supabase.from('prevention').select('*').in('encounter_id', encounterIds),
-            supabase.from('outcomes').select('*').in('encounter_id', encounterIds),
-            supabase.from('scores').select('*').in('encounter_id', encounterIds)
-          ]);
-
-        setData({
-          patient,
-          encounters,
-          baseline: baseline.data || [],
-          procedures: procedures.data || [],
-          labs: labs.data || [],
-          prevention: prevention.data || [],
-          outcomes: outcomes.data || [],
-          scores: scores.data || []
-        });
-      } catch (err) {
-        setMsg('Error loading data');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, [id]);
-
-  const exportPatient = () => {
-    if (!data) return;
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    saveAs(blob, `patient_${id}.json`);
+    if (error) setMsg(error.message);
+    else setData(data);
+    setLoading(false);
   };
 
-  if (loading) return <p style={{ padding: 20 }}>Loading patient data…</p>;
+  const exportCsv = () => {
+    if (!data) return;
+    const flat = flattenPatientData(data);
+    const csv = Papa.unparse(flat);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `patient_${data.initials || data.id}.csv`;
+    a.click();
+  };
+
+  const flattenPatientData = (p: any) => {
+    const base = {
+      id: p.id,
+      initials: p.initials,
+      sex: p.sex,
+      age_years: p.age_years,
+      height_cm: p.height_cm,
+      weight_kg: p.weight_kg,
+      created_at: p.created_at,
+    };
+    const enc = p.encounters?.[0];
+    if (!enc) return [base];
+    return [{
+      ...base,
+      admission_date: enc.admission_date,
+      // merge each table section if exists
+      ...enc.baseline_clinical?.[0],
+      ...enc.history_risk?.[0],
+      ...enc.labs?.[0],
+      ...enc.procedures?.[0],
+      ...enc.prevention?.[0],
+      ...enc.outcomes?.[0],
+      ...enc.scores?.[0],
+    }];
+  };
+
+  if (loading) return <p style={{ padding: 20 }}>Loading...</p>;
+  if (msg) return <p style={{ color: 'red', padding: 20 }}>{msg}</p>;
   if (!data) return <p style={{ padding: 20 }}>No data found.</p>;
 
-  const { patient, encounters, baseline, procedures, labs, prevention, outcomes, scores } = data;
+  const encounter = data.encounters?.[0];
 
   return (
-    <main style={{ padding: 20, maxWidth: 1100, margin: '0 auto' }}>
-      <h1>Patient Detail — {patient?.initials || 'No initials'}</h1>
-      <p>ID: {patient?.id}</p>
-      <p>Age: {patient?.age_years}</p>
-      <p>Sex: {patient?.sex}</p>
+    <main style={{ padding: 20, maxWidth: 900, margin: 'auto' }}>
+      <h1 style={{ marginBottom: 10 }}>
+        Full Patient Profile — {data.initials || 'Unnamed'}
+      </h1>
 
-      <button onClick={exportPatient} style={{ marginTop: 10, background: '#0369a1', color: 'white', padding: '6px 14px', borderRadius: 6 }}>
-        Export this Patient to JSON
+      <button onClick={exportCsv} style={{
+        background: '#3b82f6',
+        color: 'white',
+        padding: '8px 16px',
+        borderRadius: 6,
+        marginBottom: 20
+      }}>
+        Export CSV
       </button>
 
-      <section style={{ marginTop: 20 }}>
-        <h2>Encounters</h2>
-        {encounters.length === 0 ? (
-          <p>No encounters.</p>
-        ) : (
-          encounters.map((e: any) => (
-            <div key={e.id} style={{ border: '1px solid #ddd', padding: 10, marginTop: 6 }}>
-              <b>Encounter ID:</b> {e.id} <br />
-              <b>Admission date:</b> {e.admission_date} <br />
-              <b>Discharge date:</b> {e.discharge_date || '-'}
-            </div>
-          ))
-        )}
+      {/* ==== PATIENT DETAILS ==== */}
+      <section style={boxStyle}>
+        <h2>Patient Info</h2>
+        <p><b>Initials:</b> {data.initials}</p>
+        <p><b>Sex:</b> {data.sex}</p>
+        <p><b>Age:</b> {data.age_years}</p>
+        <p><b>Height:</b> {data.height_cm} cm</p>
+        <p><b>Weight:</b> {data.weight_kg} kg</p>
       </section>
 
-      <Section title="Baseline Clinical Data" data={baseline} />
-      <Section title="Procedures" data={procedures} />
-      <Section title="Labs" data={labs} />
-      <Section title="Prevention Measures" data={prevention} />
-      <Section title="Outcomes" data={outcomes} />
-      <Section title="Scores" data={scores} />
+      {/* ==== ENCOUNTER ==== */}
+      <section style={boxStyle}>
+        <h2>Encounter</h2>
+        <p><b>Admission Date:</b> {encounter?.admission_date || '—'}</p>
+      </section>
 
-      {msg && <p style={{ color: 'red' }}>{msg}</p>}
+      {/* ==== BASELINE ==== */}
+      <section style={boxStyle}>
+        <h2>Baseline Clinical</h2>
+        {encounter?.baseline_clinical?.[0]
+          ? <pre style={pre}>{JSON.stringify(encounter.baseline_clinical[0], null, 2)}</pre>
+          : <p>—</p>}
+      </section>
 
-      <button
-        onClick={() => router.push('/export')}
-        style={{ marginTop: 24, background: '#444', color: 'white', padding: '6px 14px', borderRadius: 6 }}
-      >
-        Back to Export Page
-      </button>
+      {/* ==== HISTORY ==== */}
+      <section style={boxStyle}>
+        <h2>History & Risk</h2>
+        {encounter?.history_risk?.[0]
+          ? <pre style={pre}>{JSON.stringify(encounter.history_risk[0], null, 2)}</pre>
+          : <p>—</p>}
+      </section>
+
+      {/* ==== LABS ==== */}
+      <section style={boxStyle}>
+        <h2>Laboratory Data</h2>
+        {encounter?.labs?.[0]
+          ? <pre style={pre}>{JSON.stringify(encounter.labs[0], null, 2)}</pre>
+          : <p>—</p>}
+      </section>
+
+      {/* ==== PROCEDURES ==== */}
+      <section style={boxStyle}>
+        <h2>Procedures</h2>
+        {encounter?.procedures?.[0]
+          ? <pre style={pre}>{JSON.stringify(encounter.procedures[0], null, 2)}</pre>
+          : <p>—</p>}
+      </section>
+
+      {/* ==== PREVENTION ==== */}
+      <section style={boxStyle}>
+        <h2>Prevention</h2>
+        {encounter?.prevention?.[0]
+          ? <pre style={pre}>{JSON.stringify(encounter.prevention[0], null, 2)}</pre>
+          : <p>—</p>}
+      </section>
+
+      {/* ==== OUTCOMES ==== */}
+      <section style={boxStyle}>
+        <h2>Outcomes</h2>
+        {encounter?.outcomes?.[0]
+          ? <pre style={pre}>{JSON.stringify(encounter.outcomes[0], null, 2)}</pre>
+          : <p>—</p>}
+      </section>
+
+      {/* ==== SCORES ==== */}
+      <section style={boxStyle}>
+        <h2>Scores</h2>
+        {encounter?.scores?.[0]
+          ? <pre style={pre}>{JSON.stringify(encounter.scores[0], null, 2)}</pre>
+          : <p>—</p>}
+      </section>
     </main>
   );
 }
 
-// Reusable section renderer
-function Section({ title, data }: { title: string; data: any[] }) {
-  return (
-    <section style={{ marginTop: 28 }}>
-      <h3>{title}</h3>
-      {(!data || data.length === 0) ? (
-        <p style={{ color: '#666' }}>No records.</p>
-      ) : (
-        data.map((row, i) => (
-          <details key={i} style={{ border: '1px solid #ccc', marginTop: 8, borderRadius: 6 }}>
-            <summary style={{ cursor: 'pointer', padding: '4px 8px', background: '#f3f4f6' }}>
-              Record {i + 1}
-            </summary>
-            <pre style={{ fontSize: 13, padding: 10, overflowX: 'auto' }}>
-              {JSON.stringify(row, null, 2)}
-            </pre>
-          </details>
-        ))
-      )}
-    </section>
-  );
-}
+const boxStyle = {
+  background: '#1e293b',
+  color: 'white',
+  padding: '16px',
+  borderRadius: '8px',
+  marginBottom: '12px',
+  boxShadow: '0 1px 4px rgba(0,0,0,0.2)'
+};
+
+const pre = {
+  background: '#0f172a',
+  padding: '10px',
+  borderRadius: '6px',
+  overflowX: 'auto',
+};
